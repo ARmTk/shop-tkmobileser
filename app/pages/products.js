@@ -454,12 +454,13 @@ async function productSerialsPage(req, res, session, id) {
         </div>
       </section>
       <section class="panel no-print label-designer" data-label-designer>
-        <div class="actions" style="justify-content: space-between;">
+        <div class="actions label-designer-head" style="justify-content: space-between;">
           <div>
+            <span class="label-eyebrow">LABEL WORKSPACE</span>
             <h2>ตั้งค่าพิมพ์สติ๊กเกอร์</h2>
-            <p class="muted">รองรับ Easy Printer ES9920U และเครื่องพิมพ์สติ๊กเกอร์ผ่านหน้าพิมพ์ของเบราว์เซอร์</p>
+            <p class="muted">ฉลาก 30 × 20 มม. แนวนอน · เลือก SN แล้วพิมพ์ได้ทันที</p>
           </div>
-          <button type="button" data-print-labels>พิมพ์ SN ที่เลือก</button>
+          <div class="label-print-action"><span class="tag info"><strong data-selected-label-count>0</strong> SN ที่เลือก</span><button type="button" data-print-labels>พิมพ์ฉลาก</button></div>
         </div>
         <div class="label-controls">
           <div><label>ขนาดกระดาษ</label><select data-label-preset><option value="30x20" selected>30 x 20 มม. · แนวนอน</option><option value="40x30">40 x 30 มม.</option><option value="50x30">50 x 30 มม.</option><option value="60x40">60 x 40 มม.</option><option value="80x50">80 x 50 มม.</option><option value="custom">กำหนดเอง</option></select></div>
@@ -472,7 +473,7 @@ async function productSerialsPage(req, res, session, id) {
         <div class="label-options">
           <label class="checkline"><input type="checkbox" checked data-label-show-name> แสดงชื่อสินค้า</label>
           <label class="checkline"><input type="checkbox" checked data-label-show-sn> แสดงเลข SN</label>
-          <span class="muted"><strong data-selected-label-count>0</strong> SN ที่เลือก</span>
+          <span class="muted">บาร์โค้ดปรับความกว้างให้สแกนได้บนฉลากขนาดเล็ก</span>
         </div>
         <div class="actions label-selection-actions">
           <button type="button" class="secondary" data-select-labels="all">เลือกทั้งหมด</button>

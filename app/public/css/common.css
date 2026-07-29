@@ -343,9 +343,9 @@ button:disabled,
 
 .serial-barcode {
   display: block;
-  width: 100%;
-  height: 34px;
-  margin: 5px 0 3px;
+  width: 88%;
+  height: 28px;
+  margin: 5px auto 3px;
 }
 
 .serial-label span,
@@ -369,13 +369,26 @@ button:disabled,
   position: sticky;
   top: 12px;
   z-index: 4;
+  border-color: #cfe1f5;
+  background: linear-gradient(135deg, #f9fcff, #ffffff 58%);
 }
+
+.label-designer-head { padding-bottom: 13px; border-bottom: 1px solid #e3ebf4; }
+.label-designer-head h2 { margin: 4px 0 5px; }
+.label-designer-head p { margin: 0; }
+.label-eyebrow { color: #0071e3; font-size: 10px; font-weight: 800; letter-spacing: .1em; }
+.label-print-action { display: flex; align-items: center; gap: 10px; }
+.label-print-action .tag { white-space: nowrap; }
 
 .label-controls {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
-  margin-top: 14px;
+  margin-top: 16px;
+  padding: 13px;
+  border: 1px solid #e3e6eb;
+  border-radius: 10px;
+  background: #fff;
 }
 
 .label-controls > div,
@@ -393,6 +406,9 @@ button:disabled,
   gap: 12px;
   margin-top: 12px;
 }
+
+.label-options { padding: 3px 4px; }
+.label-selection-actions { padding-top: 11px; border-top: 1px solid #e8ebef; }
 
 .stock-browser {
   display: grid;
@@ -559,6 +575,7 @@ body.label-printing .label-serial-code.label-hidden {
 
   .serial-barcode {
     height: min(13mm, calc(var(--label-height, 40mm) * 0.38));
+    width: 88%;
   }
 
   body.label-printing .serial-label-grid {
