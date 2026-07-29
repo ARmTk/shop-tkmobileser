@@ -1331,28 +1331,24 @@ async function rasterizeFullSerialLabel(label, { showName, showSn }) {
   const context = canvas.getContext("2d");
   context.fillStyle = "#fff";
   context.fillRect(0, 0, canvas.width, canvas.height);
-  // The 4BARCODE 4B-2054A driver shifts the printable origin about 1.8 mm
-  // left in its 30x20 mm landscape stock. Keep a wider safe area and move
-  // the actual content right so the physical label is visually centered.
-  const horizontalCalibration = 72;
-  const contentCenterX = canvas.width / 2 + horizontalCalibration;
-  const contentWidth = 940;
-  const barcodeWidth = 820;
-  const nameOffset = showName ? 128 : 88;
+  const contentCenterX = canvas.width / 2;
+  const contentWidth = 1080;
+  const barcodeWidth = 1000;
+  const nameOffset = showName ? 138 : 90;
   if (showName) {
     context.fillStyle = "#000";
-    context.font = "700 44px Arial, sans-serif";
+    context.font = "700 68px Arial, sans-serif";
     context.textAlign = "center";
     context.textBaseline = "middle";
-    context.fillText(productName, contentCenterX, 58, contentWidth);
+    context.fillText(productName, contentCenterX, 64, contentWidth);
   }
-  context.drawImage(barcode, contentCenterX - barcodeWidth / 2, nameOffset, barcodeWidth, 350);
+  context.drawImage(barcode, contentCenterX - barcodeWidth / 2, nameOffset, barcodeWidth, 390);
   if (showSn) {
     context.fillStyle = "#000";
-    context.font = "700 50px Consolas, monospace";
+    context.font = "700 76px Consolas, monospace";
     context.textAlign = "center";
     context.textBaseline = "middle";
-    context.fillText(serialCode, contentCenterX, 690, contentWidth);
+    context.fillText(serialCode, contentCenterX, 682, contentWidth);
   }
   return canvas.toDataURL("image/png");
 }

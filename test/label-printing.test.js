@@ -16,12 +16,12 @@ test("each selected serial label is embedded into one exact-size PDF page", asyn
   assert.match(script, /window\.PDFLib\.PDFDocument\.create\(\)/);
   assert.match(script, /pdfDocument\.addPage\(\[pageWidthPoints, pageHeightPoints\]\)/);
   assert.match(script, /page\.drawImage\(embeddedImage,/);
-  assert.match(script, /context\.font = "700 50px Consolas, monospace"/);
-  assert.match(script, /const horizontalCalibration = 72/);
-  assert.match(script, /const contentCenterX = canvas\.width \/ 2 \+ horizontalCalibration/);
-  assert.match(script, /const contentWidth = 940/);
-  assert.match(script, /const barcodeWidth = 820/);
-  assert.match(script, /context\.drawImage\(barcode, contentCenterX - barcodeWidth \/ 2, nameOffset, barcodeWidth, 350\)/);
+  assert.match(script, /context\.font = "700 68px Arial, sans-serif"/);
+  assert.match(script, /context\.font = "700 76px Consolas, monospace"/);
+  assert.match(script, /const contentCenterX = canvas\.width \/ 2/);
+  assert.match(script, /const contentWidth = 1080/);
+  assert.match(script, /const barcodeWidth = 1000/);
+  assert.match(script, /context\.drawImage\(barcode, contentCenterX - barcodeWidth \/ 2, nameOffset, barcodeWidth, 390\)/);
   assert.match(script, /const printWindow = window\.open\("", "_blank", "popup=yes,width=900,height=700"\)/);
   assert.match(script, /new Blob\(\[pdfBytes\], \{ type: "application\/pdf" \}\)/);
   assert.doesNotMatch(script, /data-serial-label-print-frame/);

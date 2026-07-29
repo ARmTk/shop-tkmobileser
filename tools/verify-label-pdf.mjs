@@ -13,7 +13,7 @@ const page = document.addPage([width, height]);
 const nameFont = await document.embedFont(StandardFonts.HelveticaBold);
 const serialFont = await document.embedFont(StandardFonts.CourierBold);
 const productName = "Adapter USB-C Genuine";
-const serial = "ACC-APL-ADAPTER-0001-000005";
+const serial = "P3006-000059";
 const barcodePng = await bwipjs.toBuffer({
   bcid: "code128",
   text: serial,
@@ -24,14 +24,14 @@ const barcodePng = await bwipjs.toBuffer({
   paddingheight: 0,
 });
 const embeddedBarcode = await document.embedPng(barcodePng);
-const barcodeWidth = millimetersToPoints(22);
-const barcodeHeight = millimetersToPoints(7);
+const barcodeWidth = millimetersToPoints(25);
+const barcodeHeight = millimetersToPoints(8.5);
 
-const nameSize = 4;
+const nameSize = 5.3;
 const nameWidth = nameFont.widthOfTextAtSize(productName, nameSize);
 page.drawText(productName, {
   x: (width - nameWidth) / 2,
-  y: millimetersToPoints(16.8),
+  y: millimetersToPoints(16.4),
   size: nameSize,
   font: nameFont,
   color: rgb(0, 0, 0),
@@ -39,16 +39,16 @@ page.drawText(productName, {
 
 page.drawImage(embeddedBarcode, {
   x: (width - barcodeWidth) / 2,
-  y: millimetersToPoints(6.2),
+  y: millimetersToPoints(6.0),
   width: barcodeWidth,
   height: barcodeHeight,
 });
 
-const fontSize = 4;
+const fontSize = 5;
 const textWidth = serialFont.widthOfTextAtSize(serial, fontSize);
 page.drawText(serial, {
   x: (width - textWidth) / 2,
-  y: millimetersToPoints(2.5),
+  y: millimetersToPoints(2.2),
   size: fontSize,
   font: serialFont,
   color: rgb(0, 0, 0),
@@ -63,5 +63,5 @@ assert.equal(loaded.getPageCount(), 1);
 const size = loaded.getPage(0).getSize();
 assert.ok(Math.abs(size.width - width) < 0.01);
 assert.ok(Math.abs(size.height - height) < 0.01);
-assert.ok(Math.abs(barcodeWidth / millimetersToPoints(1) - 22) < 0.01);
+assert.ok(Math.abs(barcodeWidth / millimetersToPoints(1) - 25) < 0.01);
 console.log(`Verified one centered 30x20 mm Code 128 PDF page: ${output.pathname}`);
