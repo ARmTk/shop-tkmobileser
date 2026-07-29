@@ -68,6 +68,19 @@ export function createRoute() {
     }
     return;
   }
+  if (url.pathname === "/vendor/pdf-lib.min.js") {
+    try {
+      const file = path.join(__dirname, "..", "..", "node_modules", "pdf-lib", "dist", "pdf-lib.min.js");
+      const data = await readFile(file);
+      res.writeHead(200, {
+        "Content-Type": "application/javascript; charset=utf-8",
+        "Cache-Control": "public, max-age=31536000, immutable",
+      });
+      return res.end(data);
+    } catch {
+      return notFound(res);
+    }
+  }
   if (url.pathname.startsWith("/public/")) {
     const file = path.join(__dirname, "..", url.pathname);
     try {

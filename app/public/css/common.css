@@ -343,9 +343,9 @@ button:disabled,
 
 .serial-barcode {
   display: block;
-  width: 100%;
-  height: 34px;
-  margin: 5px 0 3px;
+  width: 82%;
+  height: 28px;
+  margin: 5px auto 3px;
 }
 
 .serial-label span,
@@ -366,16 +366,29 @@ button:disabled,
 }
 
 .label-designer {
-  position: sticky;
-  top: 12px;
-  z-index: 4;
+  position: relative;
+  top: auto;
+  z-index: auto;
+  border-color: #cfe1f5;
+  background: linear-gradient(135deg, #f9fcff, #ffffff 58%);
 }
+
+.label-designer-head { justify-content: space-between; padding-bottom: 0; border-bottom: 0; }
+.label-designer-head h2 { margin: 4px 0 5px; }
+.label-designer-head p { margin: 0; }
+.label-eyebrow { color: #0071e3; font-size: 10px; font-weight: 800; letter-spacing: .1em; }
+.label-print-action { display: flex; align-items: center; gap: 10px; }
+.label-print-action .tag { white-space: nowrap; }
 
 .label-controls {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
-  margin-top: 14px;
+  margin-top: 16px;
+  padding: 13px;
+  border: 1px solid #e3e6eb;
+  border-radius: 10px;
+  background: #fff;
 }
 
 .label-controls > div,
@@ -392,6 +405,106 @@ button:disabled,
   flex-wrap: wrap;
   gap: 12px;
   margin-top: 12px;
+}
+
+.label-options { padding: 3px 4px; }
+.label-selection-actions { padding-top: 11px; border-top: 1px solid #e8ebef; }
+
+.label-settings-modal {
+  display: block;
+  width: min(720px, calc(100vw - 36px));
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+}
+
+.label-settings-modal .label-controls {
+  margin-top: 18px;
+}
+
+.printer-profile-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-top: 16px;
+  padding: 13px 14px;
+  border: 1px solid #cfe1f5;
+  border-radius: 10px;
+  background: #f4f9ff;
+}
+
+.printer-profile-card > div {
+  display: grid;
+  gap: 3px;
+}
+
+.printer-profile-card small {
+  font-size: 11px;
+}
+
+.label-settings-footer {
+  justify-content: space-between;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid #e8ebef;
+}
+
+.serial-search-panel {
+  padding: 14px 18px;
+}
+
+.serial-search-toolbar {
+  display: grid;
+  grid-template-columns: auto minmax(260px, 1fr) minmax(150px, 190px) auto auto;
+  gap: 9px;
+  align-items: center;
+}
+
+.serial-search-heading {
+  min-width: 145px;
+  padding-right: 8px;
+}
+
+.serial-search-heading h2 {
+  margin: 0 0 2px;
+  font-size: 18px;
+}
+
+.serial-search-heading span {
+  display: block;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.serial-label-sample {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 18px;
+  margin: 12px 0 14px;
+  padding: 12px 14px;
+  border: 1px solid #e3e8ef;
+  border-radius: 10px;
+  background: #f8fbff;
+}
+
+.serial-label-sample > div:first-child {
+  display: grid;
+  gap: 3px;
+}
+
+.serial-label-sample small {
+  font-size: 12px;
+}
+
+.serial-label-example {
+  flex: 0 0 290px;
+  min-height: 72px;
+  padding: 8px 10px;
+}
+
+.serial-label-source {
+  display: none !important;
 }
 
 .stock-browser {
@@ -502,7 +615,6 @@ button:disabled,
 }
 
 body.label-printing .label-product-name.label-hidden,
-body.label-printing .label-product-sku.label-hidden,
 body.label-printing .label-serial-code.label-hidden {
   display: none !important;
 }
@@ -560,16 +672,105 @@ body.label-printing .label-serial-code.label-hidden {
 
   .serial-barcode {
     height: min(13mm, calc(var(--label-height, 40mm) * 0.38));
+    width: 82%;
   }
 
   body.label-printing .serial-label-grid {
+    display: block;
     width: calc(var(--label-columns, 1) * var(--label-width, 60mm) + (var(--label-columns, 1) - 1) * var(--label-gap, 0mm));
+  }
+
+  body.label-printing .serial-label {
+    /*
+     * Do not use normal document flow inside a small thermal label.  Chrome
+     * can paginate the barcode image and serial text separately when their
+     * combined intrinsic height is close to the paper height (notably 30×20).
+     * Pin both items to the label's own coordinate system instead.
+     */
+    position: relative;
+    display: block;
+    min-height: var(--label-height, 40mm);
+    max-height: var(--label-height, 40mm);
+    margin: 0;
+    padding: 0;
+    break-after: page;
+    page-break-after: always;
+  }
+
+  body.label-printing .label-product-name,
+  body.label-printing .label-serial-code {
+    font-size: 7px;
+    line-height: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: clip;
+  }
+
+  body.label-printing .label-product-name:not(.label-hidden) {
+    position: absolute;
+    top: 1mm;
+    right: 1mm;
+    left: 1mm;
+    z-index: 1;
+  }
+
+  body.label-printing .label-serial-code:not(.label-hidden) {
+    position: absolute;
+    right: 1mm;
+    bottom: 1.5mm;
+    left: 1mm;
+    z-index: 1;
+    text-align: center;
+  }
+
+  body.label-printing .serial-barcode {
+    position: absolute;
+    top: 5mm;
+    right: 1mm;
+    left: 1mm;
+    display: block;
+    width: calc(100% - 2mm);
+    height: 6mm;
+    max-height: 6mm;
+    margin: 0;
+  }
+
+  body.label-printing .serial-label:last-child {
+    break-after: auto;
+    page-break-after: auto;
   }
 }
 
 @media (max-width: 900px) {
   .label-controls {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .label-designer-head,
+  .label-print-action,
+  .printer-profile-card,
+  .serial-label-sample {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .label-print-action > * {
+    width: 100%;
+    justify-content: center;
+    text-align: center;
+  }
+
+  .serial-search-toolbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .serial-search-heading {
+    padding-right: 0;
+  }
+
+  .serial-label-example {
+    flex-basis: auto;
+    width: 100%;
   }
 
   .stock-browser,

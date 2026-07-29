@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
 import QRCode from "qrcode";
 import ExcelJS from "exceljs";
+import bwipjs from "bwip-js";
 import {
   lineDiscountAmount as calculateLineDiscount,
   shippingQuoteForPostalCode as calculateShippingQuote,
@@ -289,23 +290,20 @@ export const code39Patterns = {
 };
 
 export function code39Svg(value) {
-  const clean = String(value || "").toUpperCase().replace(/[^0-9A-Z. $/+%-]/g, "-");
-  const encoded = `*${clean}*`;
-  const narrow = 2;
-  const wide = 5;
-  const gap = 2;
-  let x = 0;
-  const bars = [];
-  for (const character of encoded) {
-    const pattern = code39Patterns[character] || code39Patterns["-"];
-    for (let index = 0; index < pattern.length; index += 1) {
-      const width = pattern[index] === "w" ? wide : narrow;
-      if (index % 2 === 0) bars.push(`<rect x="${x}" y="0" width="${width}" height="42"/>`);
-      x += width;
-    }
-    x += gap;
-  }
-  return `<svg class="serial-barcode" viewBox="0 0 ${x} 42" preserveAspectRatio="none" role="img" aria-label="บาร์โค้ด ${escapeHtml(clean)}"><g fill="#000">${bars.join("")}</g></svg>`;
+  const clean = String(value || "").toUpperCase().replace(/[^\x20-\x7E]/g, "-");
+  const svg = bwipjs.toSVG({
+    bcid: "code128",
+    text: clean,
+    scale: 1,
+    height: 10,
+    includetext: false,
+    paddingwidth: 0,
+    paddingheight: 0,
+  });
+  return svg.replace(
+    "<svg ",
+    `<svg class="serial-barcode" data-barcode-format="code128" preserveAspectRatio="none" role="img" aria-label="บาร์โค้ด ${escapeHtml(clean)}" `,
+  );
 }
 
 export function lineDiscountAmount(gross, type, value) {
@@ -410,27 +408,32 @@ export async function nextProductSku({ categoryName, brand, model, partType }) {
   return `${prefix}-${Date.now().toString(36).toUpperCase()}`;
 }
 
-export async function nextSerialStart(client, sku) {
+export function shortSerialCode(productId, sequence) {
+  const safeProductId = Math.max(1, Math.trunc(Number(productId || 0)));
+  const safeSequence = Math.max(1, Math.trunc(Number(sequence || 0)));
+  return `P${safeProductId}-${String(safeSequence).padStart(6, "0")}`;
+}
+
+export async function nextSerialStart(client, productId) {
   const result = await client.query(
     `select serial_code
      from product_serials
-     where serial_code like $1
-     order by serial_code desc
-     limit 1`,
-    [`${sku}-%`],
+     where product_id = $1`,
+    [productId],
   );
-  const last = result.rows[0]?.serial_code || "";
-  const match = last.match(/-(\d+)$/);
-  return match ? Number(match[1]) + 1 : 1;
+  return result.rows.reduce((maximum, row) => {
+    const match = String(row.serial_code || "").match(/(\d+)$/);
+    return match ? Math.max(maximum, Number(match[1])) : maximum;
+  }, 0) + 1;
 }
 
 export async function createProductSerials(client, { productId, sku, quantity, note }) {
   const count = Math.max(0, Math.trunc(Number(quantity || 0)));
   if (!count) return [];
-  const start = await nextSerialStart(client, sku);
+  const start = await nextSerialStart(client, productId);
   const serials = [];
   for (let index = 0; index < count; index += 1) {
-    const serialCode = `${sku}-${String(start + index).padStart(6, "0")}`;
+    const serialCode = shortSerialCode(productId, start + index);
     await client.query(
       `insert into product_serials (product_id, serial_code, status, note)
        values ($1,$2,'available',$3)

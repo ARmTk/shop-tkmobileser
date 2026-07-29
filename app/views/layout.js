@@ -67,7 +67,8 @@ export function renderPage({ title, active = "/", session, content, appName, esc
       ${content}
     </main>
   </div>
-  <script src="/public/app.js?v=20260712-facebook-assistant-v2"></script>
+  <script src="/vendor/pdf-lib.min.js?v=1.17.1"></script>
+  <script src="/public/app.js?v=20260730-printer-profile-v1"></script>
 </body>
 </html>`;
 }
