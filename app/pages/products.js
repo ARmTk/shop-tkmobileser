@@ -462,9 +462,9 @@ async function productSerialsPage(req, res, session, id) {
           <button type="button" data-print-labels>พิมพ์ SN ที่เลือก</button>
         </div>
         <div class="label-controls">
-          <div><label>ขนาดกระดาษ</label><select data-label-preset><option value="40x30">40 x 30 มม.</option><option value="50x30">50 x 30 มม.</option><option value="60x40" selected>60 x 40 มม.</option><option value="80x50">80 x 50 มม.</option><option value="custom">กำหนดเอง</option></select></div>
-          <div><label>กว้าง (มม.)</label><input type="number" min="20" max="110" step="1" value="60" data-label-width></div>
-          <div><label>สูง (มม.)</label><input type="number" min="15" max="150" step="1" value="40" data-label-height></div>
+          <div><label>ขนาดกระดาษ</label><select data-label-preset><option value="30x20" selected>30 x 20 มม. · แนวนอน</option><option value="40x30">40 x 30 มม.</option><option value="50x30">50 x 30 มม.</option><option value="60x40">60 x 40 มม.</option><option value="80x50">80 x 50 มม.</option><option value="custom">กำหนดเอง</option></select></div>
+          <div><label>กว้าง (มม.)</label><input type="number" min="20" max="110" step="1" value="30" data-label-width></div>
+          <div><label>สูง (มม.)</label><input type="number" min="15" max="150" step="1" value="20" data-label-height></div>
           <div><label>ระยะขอบ (มม.)</label><input type="number" min="0" max="10" step="0.5" value="2" data-label-padding></div>
           <div><label>ช่องว่าง (มม.)</label><input type="number" min="0" max="10" step="0.5" value="0" data-label-gap></div>
           <div><label>จำนวนต่อแถว</label><input type="number" min="1" max="5" step="1" value="1" data-label-columns></div>

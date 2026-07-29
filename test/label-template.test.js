@@ -7,4 +7,7 @@ test("serial label template avoids repeating the SKU beneath the serial barcode"
   assert.doesNotMatch(template, /label-product-sku/);
   assert.doesNotMatch(template, /data-label-show-sku/);
   assert.match(template, /label-serial-code/);
+  assert.match(template, /30 x 20 มม\. · แนวนอน/);
+  assert.match(template, /value="30" data-label-width/);
+  assert.match(template, /value="20" data-label-height/);
 });

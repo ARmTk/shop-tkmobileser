@@ -1238,14 +1238,14 @@ function saveLabelSettings() {
     showName: designer.querySelector("[data-label-show-name]")?.checked,
     showSn: designer.querySelector("[data-label-show-sn]")?.checked,
   };
-  window.localStorage.setItem("phoneShopLabelSettings", JSON.stringify(settings));
+  window.localStorage.setItem("phoneShopLabelSettingsV2", JSON.stringify(settings));
 }
 
 function loadLabelSettings() {
   const designer = document.querySelector("[data-label-designer]");
   if (!designer) return;
   try {
-    const settings = JSON.parse(window.localStorage.getItem("phoneShopLabelSettings") || "null");
+    const settings = JSON.parse(window.localStorage.getItem("phoneShopLabelSettingsV2") || "null");
     if (!settings) return;
     const fields = [
       ["[data-label-preset]", settings.preset], ["[data-label-width]", settings.width],
@@ -1259,7 +1259,7 @@ function loadLabelSettings() {
     designer.querySelector("[data-label-show-name]").checked = settings.showName !== false;
     designer.querySelector("[data-label-show-sn]").checked = settings.showSn !== false;
   } catch {
-    window.localStorage.removeItem("phoneShopLabelSettings");
+    window.localStorage.removeItem("phoneShopLabelSettingsV2");
   }
 }
 
