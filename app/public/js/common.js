@@ -540,6 +540,11 @@ document.addEventListener("click", (event) => {
     return;
   }
 
+  if (event.target.closest("[data-apply-printer-profile]")) {
+    applyPrinterProfile4B2054A();
+    return;
+  }
+
   if (
     event.target.closest("[data-close-label-settings]")
     || event.target.matches("[data-label-settings-modal]")
@@ -1240,11 +1245,35 @@ function labelControl(selector, fallback) {
 }
 
 function applyLabelPreset(preset) {
-  const sizes = { "40x30": [40, 30], "50x30": [50, 30], "60x40": [60, 40], "80x50": [80, 50] };
+  const sizes = { "30x20": [30, 20], "40x30": [40, 30], "50x30": [50, 30], "60x40": [60, 40], "80x50": [80, 50] };
   if (!sizes[preset]) return;
   const [width, height] = sizes[preset];
   document.querySelector("[data-label-width]").value = width;
   document.querySelector("[data-label-height]").value = height;
+}
+
+function applyPrinterProfile4B2054A() {
+  const designer = document.querySelector("[data-label-designer]");
+  if (!designer) return;
+  const values = [
+    ["[data-label-preset]", "30x20"],
+    ["[data-label-width]", "30"],
+    ["[data-label-height]", "20"],
+    ["[data-label-padding]", "2"],
+    ["[data-label-gap]", "0"],
+    ["[data-label-columns]", "1"],
+  ];
+  for (const [selector, value] of values) {
+    const input = designer.querySelector(selector);
+    if (input) input.value = value;
+  }
+  const showName = designer.querySelector("[data-label-show-name]");
+  const showSn = designer.querySelector("[data-label-show-sn]");
+  if (showName) showName.checked = true;
+  if (showSn) showSn.checked = true;
+  saveLabelSettings();
+  const status = designer.querySelector("[data-label-profile-status]");
+  if (status) status.textContent = "ใช้ค่ามาตรฐาน 4B-2054A แล้ว";
 }
 
 function saveLabelSettings() {

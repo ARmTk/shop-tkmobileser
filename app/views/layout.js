@@ -68,7 +68,7 @@ export function renderPage({ title, active = "/", session, content, appName, esc
     </main>
   </div>
   <script src="/vendor/pdf-lib.min.js?v=1.17.1"></script>
-  <script src="/public/app.js?v=20260730-serial-workspace-compact-v1"></script>
+  <script src="/public/app.js?v=20260730-printer-profile-v1"></script>
 </body>
 </html>`;
 }

@@ -494,7 +494,16 @@ async function productSerialsPage(req, res, session, id) {
               <label class="checkline"><input type="checkbox" checked data-label-show-sn> แสดงเลข SN</label>
               <span class="muted">ใช้ Code 128 แบบกระชับ เหมาะกับฉลากขนาดเล็ก</span>
             </div>
+            <div class="printer-profile-card">
+              <div>
+                <strong>4BARCODE 4B-2054A</strong>
+                <span class="muted">ตั้งฉลาก 30 × 20 มม. แนวนอน ระยะขอบ 2 มม. และ 1 ใบต่อแถว</span>
+                <small class="muted">ในหน้าพิมพ์ Chrome ให้เลือก Scale 100%, Margins None และปิด Headers and footers</small>
+              </div>
+              <button type="button" class="secondary" data-apply-printer-profile>ใช้ค่ามาตรฐาน</button>
+            </div>
             <div class="actions label-settings-footer">
+              <span class="muted" data-label-profile-status aria-live="polite"></span>
               <button type="button" data-close-label-settings>บันทึกและปิด</button>
             </div>
           </div>

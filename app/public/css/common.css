@@ -421,8 +421,29 @@ button:disabled,
   margin-top: 18px;
 }
 
+.printer-profile-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-top: 16px;
+  padding: 13px 14px;
+  border: 1px solid #cfe1f5;
+  border-radius: 10px;
+  background: #f4f9ff;
+}
+
+.printer-profile-card > div {
+  display: grid;
+  gap: 3px;
+}
+
+.printer-profile-card small {
+  font-size: 11px;
+}
+
 .label-settings-footer {
-  justify-content: flex-end;
+  justify-content: space-between;
   margin-top: 18px;
   padding-top: 14px;
   border-top: 1px solid #e8ebef;
@@ -727,6 +748,7 @@ body.label-printing .label-serial-code.label-hidden {
 
   .label-designer-head,
   .label-print-action,
+  .printer-profile-card,
   .serial-label-sample {
     align-items: stretch;
     flex-direction: column;

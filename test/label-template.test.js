@@ -18,4 +18,19 @@ test("serial label template avoids repeating the SKU beneath the serial barcode"
   assert.match(template, /LABEL PREVIEW/);
   assert.match(template, /P1234-000001/);
   assert.match(template, /serial-label-source/);
+  assert.match(template, /data-apply-printer-profile/);
+  assert.match(template, /4BARCODE 4B-2054A/);
+  assert.match(template, /Scale 100%/);
+});
+
+test("4B-2054A profile applies and saves the complete 30 x 20 mm configuration", async () => {
+  const script = await readFile(new URL("../app/public/js/common.js", import.meta.url), "utf8");
+  assert.match(script, /function applyPrinterProfile4B2054A\(\)/);
+  assert.match(script, /\["\[data-label-preset\]", "30x20"\]/);
+  assert.match(script, /\["\[data-label-width\]", "30"\]/);
+  assert.match(script, /\["\[data-label-height\]", "20"\]/);
+  assert.match(script, /\["\[data-label-padding\]", "2"\]/);
+  assert.match(script, /\["\[data-label-gap\]", "0"\]/);
+  assert.match(script, /\["\[data-label-columns\]", "1"\]/);
+  assert.match(script, /saveLabelSettings\(\)/);
 });
