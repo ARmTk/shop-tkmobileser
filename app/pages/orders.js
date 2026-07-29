@@ -4,10 +4,13 @@ const { __dirname, port, appName, sessionSecret, databaseUrl, uploadDir, pool, m
 
 async function ordersPage(req, res, session) {
   const url = new URL(req.url, `http://${req.headers.host}`);
-  const orders = await pool.query("select * from orders order by created_at desc limit 100");
+  const allowedStatuses = ["pending_payment", "waiting_pack", "packing", "ready_to_ship", "kex_processing", "shipped", "delivered", "completed", "cancelled"];
+  const statusFilter = allowedStatuses.includes(url.searchParams.get("status")) ? url.searchParams.get("status") : "";
+  const allOrders = await pool.query("select * from orders order by created_at desc limit 100");
+  const orders = statusFilter ? { rows: allOrders.rows.filter((order) => order.status === statusFilter) } : allOrders;
   const settings = await getSettings();
-  const readyKex = orders.rows.filter((o) => o.status === "ready_to_ship" && o.shipping_provider === "kerry" && Number(o.package_weight) > 0);
-  const processingKex = orders.rows.filter((o) => o.status === "kex_processing" && o.shipping_provider === "kerry");
+  const readyKex = allOrders.rows.filter((o) => o.status === "ready_to_ship" && o.shipping_provider === "kerry" && Number(o.package_weight) > 0);
+  const processingKex = allOrders.rows.filter((o) => o.status === "kex_processing" && o.shipping_provider === "kerry");
   const exportableKex = [...readyKex, ...processingKex];
   const trackingNoticeOrders = orders.rows.filter((o) => o.status === "shipped" && o.tracking_no && o.tracking_sent_no !== o.tracking_no && safeFacebookUrl(o.facebook_chat_url));
   const trackingModalTemplate = (order) => {
@@ -20,7 +23,7 @@ async function ordersPage(req, res, session) {
   res.end(
     page({
       title: "ออเดอร์",
-      active: "/orders",
+      active: statusFilter ? `/orders?status=${statusFilter}` : "/orders",
       session,
       content: `
       <section class="panel kex-batch-panel">
@@ -36,7 +39,7 @@ async function ordersPage(req, res, session) {
       </section>
       <section class="panel">
         <div class="actions" style="justify-content: space-between;">
-          <h2>รายการออเดอร์</h2>
+          <h2>รายการออเดอร์${statusFilter ? ` · ${statusTag(statusFilter, statusFilter === "pending_payment" ? "unpaid" : "paid")}` : ""}</h2>
 
         </div>
         ${table(
@@ -322,6 +325,7 @@ async function orderDetail(req, res, session, orderNo) {
           }),
           true,
         )}
+        ${orders.rows.length ? "" : `<p class="muted">ไม่มีออเดอร์ในสถานะนี้</p>`}
       </section>
       ${editable ? `
       <section class="panel">

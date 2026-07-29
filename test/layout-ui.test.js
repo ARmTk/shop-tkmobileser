@@ -17,3 +17,19 @@ test("POS layout exposes the modern retail page hooks and accessible navigation"
   assert.match(html, /href="\/pos"><span class="nav-icon" aria-hidden="true">⌁<\/span><span>ขายหน้าร้าน<\/span><\/a>/);
   assert.match(html, /class="active" href="\/pos"/);
 });
+
+test("order navigation exposes color-coded status filters", () => {
+  const html = renderPage({
+    title: "ออเดอร์",
+    active: "/orders?status=packing",
+    session: { name: "พนักงานทดสอบ" },
+    content: "<section>Orders content</section>",
+    appName: "TK Mobile Service",
+    escapeHtml: (value) => String(value),
+  });
+
+  assert.match(html, /href="\/orders\?status=pending_payment"/);
+  assert.match(html, /href="\/orders\?status=packing"/);
+  assert.match(html, /nav-order-status-packing active/);
+  assert.match(html, /href="\/orders\?status=cancelled"/);
+});

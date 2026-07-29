@@ -912,7 +912,17 @@ export function statusTag(status, paymentStatus) {
     completed: "สำเร็จ",
     cancelled: "ยกเลิก",
   }[status] || status;
-  const cls = status === "kex_processing" || status === "cancelled" ? "warn" : paymentStatus === "paid" ? "ok" : "";
+  const cls = {
+    pending_payment: "pending",
+    waiting_pack: "waiting",
+    packing: "packing",
+    ready_to_ship: "ready",
+    kex_processing: "processing",
+    shipped: "shipped",
+    delivered: "delivered",
+    completed: "completed",
+    cancelled: "cancelled",
+  }[status] || (paymentStatus === "paid" ? "ok" : "");
   return `<span class="tag ${cls}">${escapeHtml(label)}</span>`;
 }
 

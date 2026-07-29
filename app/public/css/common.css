@@ -1753,6 +1753,89 @@ label {
   color: #1f7a36;
 }
 
+.tag.pending,
+.tag.waiting {
+  background: #fff3cd;
+  color: #8a5900;
+}
+
+.tag.packing {
+  background: #e9e5ff;
+  color: #6246b4;
+}
+
+.tag.ready {
+  background: #dff7f0;
+  color: #087861;
+}
+
+.tag.processing {
+  background: #fff0dd;
+  color: #b65a00;
+}
+
+.tag.shipped {
+  background: #e2f1ff;
+  color: #0066b3;
+}
+
+.tag.delivered,
+.tag.completed {
+  background: #eaf8ed;
+  color: #1f7a36;
+}
+
+.tag.cancelled {
+  background: #ffe8eb;
+  color: #b4233a;
+}
+
+.nav-order-statuses {
+  display: grid;
+  gap: 2px;
+  margin: -1px 0 8px 18px;
+  padding: 5px 0 2px 13px;
+  border-left: 1px solid #dbe6f2;
+}
+
+.nav a.nav-order-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 7px;
+  color: #5f6f82;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.nav a.nav-order-status:hover,
+.nav a.nav-order-status.active {
+  background: #eef6ff;
+  color: #233c58;
+  box-shadow: none;
+}
+
+.nav-order-status i {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 50%;
+  background: #94a3b8;
+}
+
+.nav-order-status-pending i,
+.nav-order-status-waiting i { background: #e6a800; }
+.nav-order-status-packing i { background: #7c5ce0; }
+.nav-order-status-ready i { background: #0f9d7a; }
+.nav-order-status-processing i { background: #e77800; }
+.nav-order-status-shipped i { background: #1683d8; }
+.nav-order-status-delivered i,
+.nav-order-status-completed i { background: #24a148; }
+.nav-order-status-cancelled i { background: #d1435b; }
+
 .product-thumb-placeholder {
   color: #86868b;
 }
