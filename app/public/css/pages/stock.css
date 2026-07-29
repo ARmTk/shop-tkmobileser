@@ -1,1 +1,67 @@
-/* Stock-specific overrides belong here. */
+/* Focused inventory workspace: concise desktop scanning with touch-friendly fallbacks. */
+.stock-overview {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 16px 0;
+}
+
+.stock-overview > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  padding: 13px 14px;
+  border: 1px solid #e5e5e7;
+  border-radius: 10px;
+  background: #fbfbfd;
+}
+
+.stock-overview span,
+.stock-overview small { color: #6e6e73; font-size: 12px; }
+.stock-overview strong { color: #1d1d1f; font-size: 25px; line-height: 1.1; }
+.stock-overview-available { border-color: #b9e4d3 !important; background: #f2fcf7 !important; }
+.stock-overview-available strong { color: #097c59; }
+.stock-overview-low { border-color: #ffd7a6 !important; background: #fff9f0 !important; }
+.stock-overview-low strong { color: #b85a00; }
+
+.stock-desktop-table { overflow-x: auto; }
+.stock-desktop-table table { min-width: 860px; table-layout: fixed; }
+.stock-desktop-table th:nth-child(1) { width: 19%; }
+.stock-desktop-table th:nth-child(2) { width: 21%; }
+.stock-desktop-table th:nth-child(3) { width: 10%; }
+.stock-desktop-table th:nth-child(4) { width: 11%; }
+.stock-desktop-table th:nth-child(5) { width: 7%; }
+.stock-desktop-table th:nth-child(6) { width: 12%; }
+.stock-desktop-table th:nth-child(7) { width: 20%; }
+.stock-desktop-table td { padding: 13px 10px; vertical-align: middle; }
+
+.stock-product-cell,
+.stock-detail-cell,
+.stock-quantity-cell,
+.stock-price-cell { display: grid; gap: 3px; min-width: 0; }
+.stock-product-cell strong { overflow-wrap: anywhere; color: #1d1d1f; }
+.stock-product-cell span,
+.stock-detail-cell span,
+.stock-quantity-cell span,
+.stock-price-cell span { color: #6e6e73; font-size: 12px; overflow-wrap: anywhere; }
+.stock-detail-cell strong { color: #343438; font-size: 13px; font-weight: 650; }
+.stock-quantity-cell strong { font-size: 17px; }
+.stock-price-cell strong { color: #1d1d1f; font-size: 14px; }
+
+.stock-availability { display: inline-grid; gap: 1px; min-width: 62px; padding: 7px 9px; border-radius: 9px; background: #ebfaf1; color: #087a45; text-align: center; }
+.stock-availability strong { font-size: 18px; line-height: 1; }
+.stock-availability small { font-size: 10px; font-weight: 700; }
+.stock-availability.is-low { background: #fff2e2; color: #bc6300; }
+.stock-row-actions { gap: 6px; }
+.stock-row-actions button,
+.stock-row-actions .button { padding: 7px 8px; font-size: 12px; white-space: nowrap; }
+
+@media (max-width: 1050px) {
+  .stock-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 900px) {
+  .stock-overview { gap: 8px; margin: 12px 0; }
+  .stock-overview > div { padding: 11px 12px; }
+  .stock-overview strong { font-size: 21px; }
+}

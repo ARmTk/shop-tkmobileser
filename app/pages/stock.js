@@ -1,6 +1,19 @@
 import * as shared from "../core/shared.js";
 const { __dirname, port, appName, sessionSecret, databaseUrl, uploadDir, pool, money, packagePresets, weightPresets, remoteAreaPostalCodes, shippingQuoteForPostalCode, deviceGroups, productCategories, sparePartTypes, accessoryTypes, productUnits, groupForDeviceType, appleCatalog, escapeHtml, toNumber, safeFacebookUrl, stripShippingAddressFromNote, code39Patterns, code39Svg, lineDiscountAmount, tlv, crc16Ccitt, promptPayTarget, promptPayPayload, skuSegment, nextProductSku, nextSerialStart, createProductSerials, warrantyDaysFromText, serialStatusLabel, parseCookies, sign, makeSession, readSession, hashPassword, verifyPassword, body, bodyMulti, asArray, formData, saveProductImage, redirect, nav, page, loginPage, initDb, table, statusTag, orderStatusTag, channelLabel, carrierLabel, defaultTrackingMessageTemplate, defaultReceiptMessageTemplate, trackingMessageForOrder, receiptMessageForOrder, trackingNoticeSection, trackingUrl, productForm, savePosCustomer, getSettings, saveSettings, normalizeShippingAddress, formatThaiPhone, parseKexShipment, normalizeKexLocation, shortFacebookUrl, formatKexAddress, escposText, escposLine, kexAddress, kexRecipientName, kexRecipientPhone, kexCodAmount, normalizedHeader, normalizeRecipientMatch, parseKexRecipientInfo, recipientAddressScore, findKexOrderByRecipient, recalculatePendingOrder, nextOrderNo, notFound } = shared;
 
+export function stockOverview(rows) {
+  return rows.reduce((summary, product) => {
+    const onHand = Number(product.stock_on_hand || 0);
+    const reserved = Number(product.stock_reserved || 0);
+    const available = onHand - reserved;
+    summary.onHand += onHand;
+    summary.reserved += reserved;
+    summary.available += available;
+    if (available <= Number(product.low_stock_threshold || 0)) summary.lowStock += 1;
+    return summary;
+  }, { products: rows.length, onHand: 0, reserved: 0, available: 0, lowStock: 0 });
+}
+
 async function stockPage(req, res, session) {
   const url = new URL(req.url, `http://${req.headers.host}`);
   const error = url.searchParams.get("error") || "";
@@ -40,6 +53,7 @@ async function stockPage(req, res, session) {
     .map((p) => `<option value="${p.id}" data-cost="${Number(p.cost || 0)}">${escapeHtml(p.sku)} - ${escapeHtml(p.name)} ${escapeHtml([p.brand, p.model, p.part_type].filter(Boolean).join(" / "))}</option>`)
     .join("");
   const inventoryRows = allProducts.rows;
+  const overview = stockOverview(products.rows);
   const countValues = (rows, field, emptyLabel) => {
     const counts = new Map();
     for (const row of rows) {
@@ -110,6 +124,12 @@ async function stockPage(req, res, session) {
           <button type="submit">ค้นหา</button>
           <a class="button secondary" href="/stock">ล้าง</a>
         </form>
+        <div class="stock-overview" aria-label="สรุปสต๊อกตามตัวกรองปัจจุบัน">
+          <div><span>รายการสินค้า</span><strong>${overview.products}</strong><small>ตามตัวกรองปัจจุบัน</small></div>
+          <div class="stock-overview-available"><span>พร้อมขาย</span><strong>${overview.available}</strong><small>หน่วยที่หยิบขายได้</small></div>
+          <div><span>ถูกจอง</span><strong>${overview.reserved}</strong><small>รอปิดการขาย</small></div>
+          <div class="stock-overview-low"><span>ต้องเติมสต๊อก</span><strong>${overview.lowStock}</strong><small>ต่ำกว่าเกณฑ์ที่ตั้งไว้</small></div>
+        </div>
         <div class="stock-browser">
           <details class="stock-filter-drawer" data-stock-filter-drawer ${categoryFilter || typeFilter || modelFilter ? "open" : ""}>
             <summary><span>ตัวกรองสินค้า</span><strong>${[categoryFilter, typeFilter, modelFilter].filter(Boolean).length || "ทั้งหมด"}</strong></summary>
@@ -128,22 +148,18 @@ async function stockPage(req, res, session) {
               ${modelFilter ? `<span>รุ่น: <strong>${escapeHtml(modelFilter)}</strong></span>` : ""}
             </div>
         <div class="stock-desktop-table">${table(
-          ["SKU", "สินค้า", "แบรนด์/รุ่น", "ประเภท", "มีทั้งหมด", "จอง", "พร้อมขาย", "SN พร้อมขาย", "เตือนใกล้หมด", "ต้นทุน", "หน้าร้าน", "จัดการ"],
+          ["สินค้า", "รายละเอียด", "สต๊อก", "พร้อมขาย", "SN", "ราคา", "จัดการ"],
           products.rows.map((p) => {
             const available = Number(p.stock_on_hand) - Number(p.stock_reserved);
+            const lowStock = available <= Number(p.low_stock_threshold || 0);
             return [
-              escapeHtml(p.sku),
-              escapeHtml(p.name),
-              escapeHtml([p.brand, p.model].filter(Boolean).join(" / ") || "-"),
-              escapeHtml(p.part_type || "-"),
-              Number(p.stock_on_hand),
-              Number(p.stock_reserved),
-              available <= Number(p.low_stock_threshold || 0) ? `<span class="tag warn">${available}</span>` : `<span class="tag ok">${available}</span>`,
+              `<div class="stock-product-cell"><strong>${escapeHtml(p.name)}</strong><span>${escapeHtml(p.sku)}</span></div>`,
+              `<div class="stock-detail-cell"><strong>${escapeHtml([p.brand, p.model].filter(Boolean).join(" / ") || "ไม่ระบุรุ่น")}</strong><span>${escapeHtml(p.part_type || "ไม่ระบุประเภท")} · ${escapeHtml(p.category_name)}</span></div>`,
+              `<div class="stock-quantity-cell"><strong>${Number(p.stock_on_hand)}</strong><span>จอง ${Number(p.stock_reserved)}</span></div>`,
+              `<span class="stock-availability ${lowStock ? "is-low" : ""}"><strong>${available}</strong><small>${lowStock ? "ต้องเติม" : "พร้อมขาย"}</small></span>`,
               p.track_serial ? `<span class="tag ok">${Number(p.serial_available || 0)}</span>` : `<span class="muted">ไม่คุม</span>`,
-              Number(p.low_stock_threshold || 0),
-              money.format(p.cost),
-              money.format(p.price),
-              `<div class="actions"><button type="button" data-stock-adjust data-product-id="${p.id}" data-product-name="${escapeHtml(p.name)}" data-product-sku="${escapeHtml(p.sku)}" data-product-available="${available}" data-product-on-hand="${Number(p.stock_on_hand)}" data-product-reserved="${Number(p.stock_reserved)}" data-product-cost="${Number(p.cost || 0)}">ปรับสต๊อก</button><a class="button secondary" href="/products/${p.id}/edit">แก้ไขสินค้า</a>${p.track_serial ? `<a class="button secondary" href="/products/${p.id}/serials">ดู SN</a>` : ""}</div>`,
+              `<div class="stock-price-cell"><strong>${money.format(p.price)}</strong><span>ทุน ${money.format(p.cost)}</span></div>`,
+              `<div class="actions stock-row-actions"><button type="button" data-stock-adjust data-product-id="${p.id}" data-product-name="${escapeHtml(p.name)}" data-product-sku="${escapeHtml(p.sku)}" data-product-available="${available}" data-product-on-hand="${Number(p.stock_on_hand)}" data-product-reserved="${Number(p.stock_reserved)}" data-product-cost="${Number(p.cost || 0)}">ปรับสต๊อก</button><a class="button secondary" href="/products/${p.id}/edit">แก้ไข</a>${p.track_serial ? `<a class="button secondary" href="/products/${p.id}/serials">SN</a>` : ""}</div>`,
             ];
           }),
           true,
