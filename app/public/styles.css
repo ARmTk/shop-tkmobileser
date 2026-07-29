@@ -1,0 +1,2 @@
+/* Compatibility entry point. Shared styles live in public/css/common.css. */
+@import url("/public/css/common.css?v=20260718-structure-refactor");

@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "Phone Shop Facebook Assistant",
+  "version": "1.0.25",
+  "description": "ดึงชื่อลูกค้าและเตรียมข้อความ/ภาพใบเสร็จใน Facebook Messenger โดยไม่กดส่ง",
+  "permissions": ["tabs", "scripting", "activeTab", "windows", "debugger"],
+  "host_permissions": [
+    "<all_urls>",
+    "https://shop.tkmobileservice.com/*",
+    "https://www.facebook.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://shop.tkmobileservice.com/*"],
+      "js": ["shop-bridge.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://www.facebook.com/messages/*"],
+      "js": ["messenger-draft.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "Phone Shop Facebook Assistant"
+  }
+}
