@@ -1,2 +1,3 @@
 /* Compatibility entry point. Shared styles live in public/css/common.css. */
 @import url("/public/css/common.css?v=20260718-structure-refactor");
+@import url("/public/css/pages/pos.css?v=20260729-modern-retail-pos");

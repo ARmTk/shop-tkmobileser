@@ -75,8 +75,15 @@ async function posPage(req, res, session) {
       active: "/pos",
       session,
       content: `
-      <section class="panel">
-        <h2>ออกบิลขายเร็ว</h2>
+      <section class="panel pos-workspace">
+        <div class="pos-workspace-head">
+          <div>
+            <span class="pos-eyebrow">หน้าขายหน้าร้าน</span>
+            <h2>ออกบิลขายเร็ว</h2>
+            <p>ค้นหา สแกนสินค้า และรับชำระเงินได้ในหน้าจอเดียว</p>
+          </div>
+          <div class="pos-workspace-status"><i></i><span>พร้อมขาย</span><small>บันทึกสต๊อกแบบเรียลไทม์</small></div>
+        </div>
         ${error === "stock" ? `<p class="error">สินค้าไม่พอขาย กรุณาตรวจจำนวนพร้อมขายก่อนทำรายการ</p>` : ""}
         ${error === "empty" ? `<p class="error">กรุณาเลือกสินค้าอย่างน้อย 1 รายการก่อนขาย</p>` : ""}
         ${error === "facebook_url" ? `<p class="error">กรุณากรอก URL แชต Messenger ก่อนบันทึกการขาย</p>` : ""}
