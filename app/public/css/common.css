@@ -502,7 +502,6 @@ button:disabled,
 }
 
 body.label-printing .label-product-name.label-hidden,
-body.label-printing .label-product-sku.label-hidden,
 body.label-printing .label-serial-code.label-hidden {
   display: none !important;
 }

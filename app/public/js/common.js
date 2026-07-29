@@ -113,7 +113,7 @@ document.addEventListener("change", (event) => {
     return;
   }
 
-  if (event.target.matches("[data-label-show-name], [data-label-show-sku], [data-label-show-sn]")) {
+  if (event.target.matches("[data-label-show-name], [data-label-show-sn]")) {
     saveLabelSettings();
     return;
   }
@@ -1236,7 +1236,6 @@ function saveLabelSettings() {
     gap: designer.querySelector("[data-label-gap]")?.value,
     columns: designer.querySelector("[data-label-columns]")?.value,
     showName: designer.querySelector("[data-label-show-name]")?.checked,
-    showSku: designer.querySelector("[data-label-show-sku]")?.checked,
     showSn: designer.querySelector("[data-label-show-sn]")?.checked,
   };
   window.localStorage.setItem("phoneShopLabelSettings", JSON.stringify(settings));
@@ -1258,7 +1257,6 @@ function loadLabelSettings() {
       if (input && value !== undefined) input.value = value;
     }
     designer.querySelector("[data-label-show-name]").checked = settings.showName !== false;
-    designer.querySelector("[data-label-show-sku]").checked = settings.showSku !== false;
     designer.querySelector("[data-label-show-sn]").checked = settings.showSn !== false;
   } catch {
     window.localStorage.removeItem("phoneShopLabelSettings");
@@ -1306,7 +1304,6 @@ function printSelectedSerialLabels() {
   for (const label of document.querySelectorAll("[data-serial-label]")) {
     label.classList.toggle("print-excluded", !selected.has(label.dataset.serialLabel));
     label.querySelector(".label-product-name")?.classList.toggle("label-hidden", !document.querySelector("[data-label-show-name]")?.checked);
-    label.querySelector(".label-product-sku")?.classList.toggle("label-hidden", !document.querySelector("[data-label-show-sku]")?.checked);
     label.querySelector(".label-serial-code")?.classList.toggle("label-hidden", !document.querySelector("[data-label-show-sn]")?.checked);
   }
 

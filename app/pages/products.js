@@ -471,7 +471,6 @@ async function productSerialsPage(req, res, session, id) {
         </div>
         <div class="label-options">
           <label class="checkline"><input type="checkbox" checked data-label-show-name> แสดงชื่อสินค้า</label>
-          <label class="checkline"><input type="checkbox" checked data-label-show-sku> แสดง SKU</label>
           <label class="checkline"><input type="checkbox" checked data-label-show-sn> แสดงเลข SN</label>
           <span class="muted"><strong data-selected-label-count>0</strong> SN ที่เลือก</span>
         </div>
@@ -503,7 +502,6 @@ async function productSerialsPage(req, res, session, id) {
                 <span class="label-product-name">${escapeHtml(p.name)}</span>
                 ${code39Svg(s.serial_code)}
                 <strong class="label-serial-code">${escapeHtml(s.serial_code)}</strong>
-                <small class="label-product-sku">${escapeHtml(p.sku)} ${s.status === "sold" && s.order_no ? ` / ${escapeHtml(s.order_no)}` : ""}</small>
               </div>`,
             )
             .join("")}
