@@ -408,27 +408,32 @@ export async function nextProductSku({ categoryName, brand, model, partType }) {
   return `${prefix}-${Date.now().toString(36).toUpperCase()}`;
 }
 
-export async function nextSerialStart(client, sku) {
+export function shortSerialCode(productId, sequence) {
+  const safeProductId = Math.max(1, Math.trunc(Number(productId || 0)));
+  const safeSequence = Math.max(1, Math.trunc(Number(sequence || 0)));
+  return `P${safeProductId}-${String(safeSequence).padStart(6, "0")}`;
+}
+
+export async function nextSerialStart(client, productId) {
   const result = await client.query(
     `select serial_code
      from product_serials
-     where serial_code like $1
-     order by serial_code desc
-     limit 1`,
-    [`${sku}-%`],
+     where product_id = $1`,
+    [productId],
   );
-  const last = result.rows[0]?.serial_code || "";
-  const match = last.match(/-(\d+)$/);
-  return match ? Number(match[1]) + 1 : 1;
+  return result.rows.reduce((maximum, row) => {
+    const match = String(row.serial_code || "").match(/(\d+)$/);
+    return match ? Math.max(maximum, Number(match[1])) : maximum;
+  }, 0) + 1;
 }
 
 export async function createProductSerials(client, { productId, sku, quantity, note }) {
   const count = Math.max(0, Math.trunc(Number(quantity || 0)));
   if (!count) return [];
-  const start = await nextSerialStart(client, sku);
+  const start = await nextSerialStart(client, productId);
   const serials = [];
   for (let index = 0; index < count; index += 1) {
-    const serialCode = `${sku}-${String(start + index).padStart(6, "0")}`;
+    const serialCode = shortSerialCode(productId, start + index);
     await client.query(
       `insert into product_serials (product_id, serial_code, status, note)
        values ($1,$2,'available',$3)
