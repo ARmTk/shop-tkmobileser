@@ -1329,9 +1329,13 @@ async function rasterizeFullSerialLabel(label, { showName, showSn }) {
   canvas.width = 1200;
   canvas.height = 800;
   const context = canvas.getContext("2d");
+  context.imageSmoothingEnabled = false;
   context.fillStyle = "#fff";
   context.fillRect(0, 0, canvas.width, canvas.height);
-  const contentCenterX = canvas.width / 2;
+  // The 4BARCODE 4B-2054A shifts the physical print origin left by about
+  // 1.8 mm on 30x20 mm stock, so compensate only in the generated label.
+  const horizontalCalibration = 72;
+  const contentCenterX = canvas.width / 2 + horizontalCalibration;
   const contentWidth = 1080;
   const barcodeWidth = 1000;
   const nameOffset = showName ? 138 : 90;
@@ -1350,6 +1354,23 @@ async function rasterizeFullSerialLabel(label, { showName, showSn }) {
     context.textBaseline = "middle";
     context.fillText(serialCode, contentCenterX, 682, contentWidth);
   }
+
+  // Thermal printers produce sharper output from a true black/white image.
+  // Remove anti-aliased gray pixels after drawing the complete label.
+  const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
+  for (let index = 0; index < imageData.data.length; index += 4) {
+    const luminance = (
+      imageData.data[index]
+      + imageData.data[index + 1]
+      + imageData.data[index + 2]
+    ) / 3;
+    const tone = luminance < 205 ? 0 : 255;
+    imageData.data[index] = tone;
+    imageData.data[index + 1] = tone;
+    imageData.data[index + 2] = tone;
+    imageData.data[index + 3] = 255;
+  }
+  context.putImageData(imageData, 0, 0);
   return canvas.toDataURL("image/png");
 }
 

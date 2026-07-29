@@ -68,7 +68,7 @@ export function renderPage({ title, active = "/", session, content, appName, esc
     </main>
   </div>
   <script src="/vendor/pdf-lib.min.js?v=1.17.1"></script>
-  <script src="/public/app.js?v=20260730-label-large-centered-v1"></script>
+  <script src="/public/app.js?v=20260730-label-sharp-calibrated-v1"></script>
 </body>
 </html>`;
 }
