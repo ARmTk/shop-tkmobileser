@@ -1282,7 +1282,39 @@ function selectSerialLabels(mode) {
   updateSelectedLabelCount();
 }
 
-function printSelectedSerialLabels() {
+async function rasterizeSerialBarcodes(labels) {
+  await Promise.all([...labels].map(async (label) => {
+    const barcode = label.querySelector("svg.serial-barcode");
+    if (!barcode || barcode.dataset.rasterized) return;
+    const xml = new XMLSerializer().serializeToString(barcode);
+    const source = URL.createObjectURL(new Blob([xml], { type: "image/svg+xml" }));
+    try {
+      const image = new Image();
+      await new Promise((resolve, reject) => {
+        image.onload = resolve;
+        image.onerror = reject;
+        image.src = source;
+      });
+      const canvas = document.createElement("canvas");
+      canvas.width = 900;
+      canvas.height = 180;
+      const context = canvas.getContext("2d");
+      context.fillStyle = "#fff";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const raster = document.createElement("img");
+      raster.className = "serial-barcode";
+      raster.alt = barcode.getAttribute("aria-label") || "บาร์โค้ด";
+      raster.dataset.rasterized = "1";
+      raster.src = canvas.toDataURL("image/png");
+      barcode.replaceWith(raster);
+    } finally {
+      URL.revokeObjectURL(source);
+    }
+  }));
+}
+
+async function printSelectedSerialLabels() {
   const selected = selectedSerialCodes();
   if (!selected.size) {
     window.alert("\u0e01\u0e23\u0e38\u0e13\u0e32\u0e40\u0e25\u0e37\u0e2d\u0e01 SN \u0e17\u0e35\u0e48\u0e15\u0e49\u0e2d\u0e07\u0e01\u0e32\u0e23\u0e1e\u0e34\u0e21\u0e1e\u0e4c\u0e2d\u0e22\u0e48\u0e32\u0e07\u0e19\u0e49\u0e2d\u0e22 1 \u0e23\u0e32\u0e22\u0e01\u0e32\u0e23");
@@ -1301,11 +1333,14 @@ function printSelectedSerialLabels() {
   root.style.setProperty("--label-gap", `${gap}mm`);
   root.style.setProperty("--label-columns", columns);
 
-  for (const label of document.querySelectorAll("[data-serial-label]")) {
+  const labels = document.querySelectorAll("[data-serial-label]");
+  for (const label of labels) {
     label.classList.toggle("print-excluded", !selected.has(label.dataset.serialLabel));
     label.querySelector(".label-product-name")?.classList.toggle("label-hidden", !document.querySelector("[data-label-show-name]")?.checked);
     label.querySelector(".label-serial-code")?.classList.toggle("label-hidden", !document.querySelector("[data-label-show-sn]")?.checked);
   }
+
+  await rasterizeSerialBarcodes(labels);
 
   let printPageStyle = document.querySelector("[data-label-page-style]");
   if (!printPageStyle) {
