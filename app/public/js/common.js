@@ -532,6 +532,23 @@ document.addEventListener("click", (event) => {
     return;
   }
 
+  if (event.target.closest("[data-open-label-settings]")) {
+    const modal = document.querySelector("[data-label-settings-modal]");
+    if (!modal) return;
+    modal.hidden = false;
+    modal.querySelector("[data-label-preset]")?.focus();
+    return;
+  }
+
+  if (
+    event.target.closest("[data-close-label-settings]")
+    || event.target.matches("[data-label-settings-modal]")
+  ) {
+    const modal = document.querySelector("[data-label-settings-modal]");
+    if (modal) modal.hidden = true;
+    return;
+  }
+
   if (event.target.closest("[data-print-labels]")) {
     printSelectedSerialLabels();
     return;
@@ -736,6 +753,11 @@ document.addEventListener("submit", (event) => {
 
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
+    const labelSettings = document.querySelector("[data-label-settings-modal]");
+    if (labelSettings && !labelSettings.hidden) {
+      labelSettings.hidden = true;
+      document.querySelector("[data-open-label-settings]")?.focus();
+    }
     closeProductPicker();
     closeOrderProductPicker();
     closeCustomerModal();

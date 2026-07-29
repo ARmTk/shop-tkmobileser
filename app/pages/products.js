@@ -454,40 +454,62 @@ async function productSerialsPage(req, res, session, id) {
         </div>
       </section>
       <section class="panel no-print label-designer" data-label-designer>
-        <div class="actions label-designer-head" style="justify-content: space-between;">
+        <div class="actions label-designer-head">
           <div>
             <span class="label-eyebrow">LABEL WORKSPACE</span>
             <h2>ตั้งค่าพิมพ์สติ๊กเกอร์</h2>
-            <p class="muted">ฉลาก 30 × 20 มม. แนวนอน · เลือก SN แล้วพิมพ์ได้ทันที</p>
+            <p class="muted">30 × 20 มม. แนวนอน · Code 128 · เลือก SN แล้วพิมพ์ได้ทันที</p>
           </div>
-          <div class="label-print-action"><span class="tag info"><strong data-selected-label-count>0</strong> SN ที่เลือก</span><button type="button" data-print-labels>พิมพ์ฉลาก</button></div>
-        </div>
-        <div class="label-controls">
-          <div><label>ขนาดกระดาษ</label><select data-label-preset><option value="30x20" selected>30 x 20 มม. · แนวนอน</option><option value="40x30">40 x 30 มม.</option><option value="50x30">50 x 30 มม.</option><option value="60x40">60 x 40 มม.</option><option value="80x50">80 x 50 มม.</option><option value="custom">กำหนดเอง</option></select></div>
-          <div><label>กว้าง (มม.)</label><input type="number" min="20" max="110" step="1" value="30" data-label-width></div>
-          <div><label>สูง (มม.)</label><input type="number" min="15" max="150" step="1" value="20" data-label-height></div>
-          <div><label>ระยะขอบ (มม.)</label><input type="number" min="0" max="10" step="0.5" value="2" data-label-padding></div>
-          <div><label>ช่องว่าง (มม.)</label><input type="number" min="0" max="10" step="0.5" value="0" data-label-gap></div>
-          <div><label>จำนวนต่อแถว</label><input type="number" min="1" max="5" step="1" value="1" data-label-columns></div>
-        </div>
-        <div class="label-options">
-          <label class="checkline"><input type="checkbox" checked data-label-show-name> แสดงชื่อสินค้า</label>
-          <label class="checkline"><input type="checkbox" checked data-label-show-sn> แสดงเลข SN</label>
-          <span class="muted">ใช้ Code 128 แบบกระชับ เหมาะกับฉลากขนาดเล็ก</span>
+          <div class="label-print-action">
+            <span class="tag info"><strong data-selected-label-count>0</strong> SN ที่เลือก</span>
+            <button type="button" class="secondary" data-open-label-settings>ตั้งค่าเครื่องพิมพ์</button>
+            <button type="button" data-print-labels>พิมพ์ฉลาก</button>
+          </div>
         </div>
         <div class="actions label-selection-actions">
           <button type="button" class="secondary" data-select-labels="all">เลือกทั้งหมด</button>
           <button type="button" class="secondary" data-select-labels="available">เลือกเฉพาะพร้อมขาย</button>
           <button type="button" class="secondary" data-select-labels="none">ยกเลิกทั้งหมด</button>
         </div>
+        <div class="modal-backdrop" data-label-settings-modal hidden>
+          <div class="modal-window label-settings-modal" role="dialog" aria-modal="true" aria-labelledby="label-settings-title">
+            <div class="modal-head">
+              <div>
+                <span class="label-eyebrow">PRINTER SETTINGS</span>
+                <h2 id="label-settings-title">ตั้งค่าเครื่องพิมพ์</h2>
+                <p class="muted">ค่าจะถูกบันทึกไว้ในเบราว์เซอร์เครื่องนี้อัตโนมัติ</p>
+              </div>
+              <button type="button" class="secondary" data-close-label-settings>ปิด</button>
+            </div>
+            <div class="label-controls">
+              <div><label>ขนาดกระดาษ</label><select data-label-preset><option value="30x20" selected>30 x 20 มม. · แนวนอน</option><option value="40x30">40 x 30 มม.</option><option value="50x30">50 x 30 มม.</option><option value="60x40">60 x 40 มม.</option><option value="80x50">80 x 50 มม.</option><option value="custom">กำหนดเอง</option></select></div>
+              <div><label>กว้าง (มม.)</label><input type="number" min="20" max="110" step="1" value="30" data-label-width></div>
+              <div><label>สูง (มม.)</label><input type="number" min="15" max="150" step="1" value="20" data-label-height></div>
+              <div><label>ระยะขอบ (มม.)</label><input type="number" min="0" max="10" step="0.5" value="2" data-label-padding></div>
+              <div><label>ช่องว่าง (มม.)</label><input type="number" min="0" max="10" step="0.5" value="0" data-label-gap></div>
+              <div><label>จำนวนต่อแถว</label><input type="number" min="1" max="5" step="1" value="1" data-label-columns></div>
+            </div>
+            <div class="label-options">
+              <label class="checkline"><input type="checkbox" checked data-label-show-name> แสดงชื่อสินค้า</label>
+              <label class="checkline"><input type="checkbox" checked data-label-show-sn> แสดงเลข SN</label>
+              <span class="muted">ใช้ Code 128 แบบกระชับ เหมาะกับฉลากขนาดเล็ก</span>
+            </div>
+            <div class="actions label-settings-footer">
+              <button type="button" data-close-label-settings>บันทึกและปิด</button>
+            </div>
+          </div>
+        </div>
       </section>
-      <section class="panel no-print">
-        <h2>ค้นหา SN</h2>
-        <form method="get" action="/products/${p.id}/serials" class="form-grid">
-          <div class="span-2"><label>ค้นหา</label><input name="q" value="${escapeHtml(keyword)}" placeholder="SN, หมายเหตุ, เลขบิล"></div>
-          <div><label>สถานะ</label><select name="status"><option value="">ทั้งหมด</option><option value="available" ${statusFilter === "available" ? "selected" : ""}>พร้อมขาย</option><option value="sold" ${statusFilter === "sold" ? "selected" : ""}>ขายแล้ว</option><option value="reserved" ${statusFilter === "reserved" ? "selected" : ""}>จอง</option><option value="claim" ${statusFilter === "claim" ? "selected" : ""}>เคลม</option><option value="lost" ${statusFilter === "lost" ? "selected" : ""}>ตัดออก</option></select></div>
-          <div><label>&nbsp;</label><button type="submit">กรอง</button></div>
-          <div><label>&nbsp;</label><a class="button secondary" href="/products/${p.id}/serials">ล้างตัวกรอง</a></div>
+      <section class="panel no-print serial-search-panel">
+        <form method="get" action="/products/${p.id}/serials" class="serial-search-toolbar">
+          <div class="serial-search-heading">
+            <h2>ค้นหา SN</h2>
+            <span class="muted">SN · หมายเหตุ · เลขบิล</span>
+          </div>
+          <input name="q" value="${escapeHtml(keyword)}" aria-label="ค้นหา SN หมายเหตุ หรือเลขบิล" placeholder="พิมพ์ SN, หมายเหตุ หรือเลขบิล">
+          <select name="status" aria-label="กรองตามสถานะ"><option value="">ทุกสถานะ</option><option value="available" ${statusFilter === "available" ? "selected" : ""}>พร้อมขาย</option><option value="sold" ${statusFilter === "sold" ? "selected" : ""}>ขายแล้ว</option><option value="reserved" ${statusFilter === "reserved" ? "selected" : ""}>จอง</option><option value="claim" ${statusFilter === "claim" ? "selected" : ""}>เคลม</option><option value="lost" ${statusFilter === "lost" ? "selected" : ""}>ตัดออก</option></select>
+          <button type="submit">ค้นหา</button>
+          <a class="button secondary" href="/products/${p.id}/serials">ล้าง</a>
         </form>
       </section>
       <section class="panel label-print-panel">
@@ -495,7 +517,19 @@ async function productSerialsPage(req, res, session, id) {
           <h2>รายการ SN</h2>
           <span class="muted">แสดงสูงสุด 500 รายการล่าสุด</span>
         </div>
-        <div class="serial-label-grid" data-serial-label-grid>
+        <div class="serial-label-sample no-print">
+          <div>
+            <span class="label-eyebrow">LABEL PREVIEW</span>
+            <strong>ตัวอย่างฉลาก</strong>
+            <small class="muted">แสดงตัวอย่างเพียง 1 ใบ รายการจริงเลือกจากตารางด้านล่าง</small>
+          </div>
+          <div class="serial-label serial-label-example" aria-label="ตัวอย่างฉลาก">
+            <span class="label-product-name">${escapeHtml(p.name)}</span>
+            ${code39Svg("P1234-000001")}
+            <strong class="label-serial-code">P1234-000001</strong>
+          </div>
+        </div>
+        <div class="serial-label-grid serial-label-source" data-serial-label-grid aria-hidden="true">
           ${serials.rows
             .map(
               (s) => `

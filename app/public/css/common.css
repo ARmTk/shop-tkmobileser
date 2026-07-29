@@ -366,14 +366,14 @@ button:disabled,
 }
 
 .label-designer {
-  position: sticky;
-  top: 12px;
-  z-index: 4;
+  position: relative;
+  top: auto;
+  z-index: auto;
   border-color: #cfe1f5;
   background: linear-gradient(135deg, #f9fcff, #ffffff 58%);
 }
 
-.label-designer-head { padding-bottom: 13px; border-bottom: 1px solid #e3ebf4; }
+.label-designer-head { justify-content: space-between; padding-bottom: 0; border-bottom: 0; }
 .label-designer-head h2 { margin: 4px 0 5px; }
 .label-designer-head p { margin: 0; }
 .label-eyebrow { color: #0071e3; font-size: 10px; font-weight: 800; letter-spacing: .1em; }
@@ -409,6 +409,82 @@ button:disabled,
 
 .label-options { padding: 3px 4px; }
 .label-selection-actions { padding-top: 11px; border-top: 1px solid #e8ebef; }
+
+.label-settings-modal {
+  display: block;
+  width: min(720px, calc(100vw - 36px));
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+}
+
+.label-settings-modal .label-controls {
+  margin-top: 18px;
+}
+
+.label-settings-footer {
+  justify-content: flex-end;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid #e8ebef;
+}
+
+.serial-search-panel {
+  padding: 14px 18px;
+}
+
+.serial-search-toolbar {
+  display: grid;
+  grid-template-columns: auto minmax(260px, 1fr) minmax(150px, 190px) auto auto;
+  gap: 9px;
+  align-items: center;
+}
+
+.serial-search-heading {
+  min-width: 145px;
+  padding-right: 8px;
+}
+
+.serial-search-heading h2 {
+  margin: 0 0 2px;
+  font-size: 18px;
+}
+
+.serial-search-heading span {
+  display: block;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.serial-label-sample {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 18px;
+  margin: 12px 0 14px;
+  padding: 12px 14px;
+  border: 1px solid #e3e8ef;
+  border-radius: 10px;
+  background: #f8fbff;
+}
+
+.serial-label-sample > div:first-child {
+  display: grid;
+  gap: 3px;
+}
+
+.serial-label-sample small {
+  font-size: 12px;
+}
+
+.serial-label-example {
+  flex: 0 0 290px;
+  min-height: 72px;
+  padding: 8px 10px;
+}
+
+.serial-label-source {
+  display: none !important;
+}
 
 .stock-browser {
   display: grid;
@@ -647,6 +723,32 @@ body.label-printing .label-serial-code.label-hidden {
 @media (max-width: 900px) {
   .label-controls {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .label-designer-head,
+  .label-print-action,
+  .serial-label-sample {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .label-print-action > * {
+    width: 100%;
+    justify-content: center;
+    text-align: center;
+  }
+
+  .serial-search-toolbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .serial-search-heading {
+    padding-right: 0;
+  }
+
+  .serial-label-example {
+    flex-basis: auto;
+    width: 100%;
   }
 
   .stock-browser,

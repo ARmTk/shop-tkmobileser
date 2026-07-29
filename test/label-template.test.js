@@ -12,4 +12,10 @@ test("serial label template avoids repeating the SKU beneath the serial barcode"
   assert.match(template, /value="20" data-label-height/);
   assert.match(template, /LABEL WORKSPACE/);
   assert.match(template, /พิมพ์ฉลาก/);
+  assert.match(template, /data-open-label-settings/);
+  assert.match(template, /data-label-settings-modal hidden/);
+  assert.match(template, /serial-search-toolbar/);
+  assert.match(template, /LABEL PREVIEW/);
+  assert.match(template, /P1234-000001/);
+  assert.match(template, /serial-label-source/);
 });
