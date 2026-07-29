@@ -7,11 +7,14 @@
     "start": "node app/server.js",
     "dev": "node app/server.js",
     "check": "node tools/check-source.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "verify:label-pdf": "node tools/verify-label-pdf.mjs"
   },
   "dependencies": {
+    "bwip-js": "4.11.2",
     "exceljs": "^4.4.0",
     "html2canvas": "^1.4.1",
+    "pdf-lib": "^1.17.1",
     "pg": "^8.13.1",
     "qrcode": "^1.5.4"
   },

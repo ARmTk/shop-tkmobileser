@@ -473,7 +473,7 @@ async function productSerialsPage(req, res, session, id) {
         <div class="label-options">
           <label class="checkline"><input type="checkbox" checked data-label-show-name> แสดงชื่อสินค้า</label>
           <label class="checkline"><input type="checkbox" checked data-label-show-sn> แสดงเลข SN</label>
-          <span class="muted">บาร์โค้ดปรับความกว้างให้สแกนได้บนฉลากขนาดเล็ก</span>
+          <span class="muted">ใช้ Code 128 แบบกระชับ เหมาะกับฉลากขนาดเล็ก</span>
         </div>
         <div class="actions label-selection-actions">
           <button type="button" class="secondary" data-select-labels="all">เลือกทั้งหมด</button>

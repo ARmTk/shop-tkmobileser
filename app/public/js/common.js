@@ -1238,14 +1238,14 @@ function saveLabelSettings() {
     showName: designer.querySelector("[data-label-show-name]")?.checked,
     showSn: designer.querySelector("[data-label-show-sn]")?.checked,
   };
-  window.localStorage.setItem("phoneShopLabelSettingsV2", JSON.stringify(settings));
+  window.localStorage.setItem("phoneShopLabelSettingsV3", JSON.stringify(settings));
 }
 
 function loadLabelSettings() {
   const designer = document.querySelector("[data-label-designer]");
   if (!designer) return;
   try {
-    const settings = JSON.parse(window.localStorage.getItem("phoneShopLabelSettingsV2") || "null");
+    const settings = JSON.parse(window.localStorage.getItem("phoneShopLabelSettingsV3") || "null");
     if (!settings) return;
     const fields = [
       ["[data-label-preset]", settings.preset], ["[data-label-width]", settings.width],
@@ -1259,7 +1259,7 @@ function loadLabelSettings() {
     designer.querySelector("[data-label-show-name]").checked = settings.showName !== false;
     designer.querySelector("[data-label-show-sn]").checked = settings.showSn !== false;
   } catch {
-    window.localStorage.removeItem("phoneShopLabelSettingsV2");
+    window.localStorage.removeItem("phoneShopLabelSettingsV3");
   }
 }
 
@@ -1314,10 +1314,81 @@ async function rasterizeSerialBarcodes(labels) {
   }));
 }
 
+async function rasterizeFullSerialLabel(label, { showName, showSn }) {
+  const barcodeSource = label.querySelector(".serial-barcode")?.getAttribute("src") || "";
+  const productName = label.querySelector(".label-product-name")?.textContent?.trim() || "";
+  const serialCode = label.querySelector(".label-serial-code")?.textContent?.trim() || "";
+  const barcode = new Image();
+  await new Promise((resolve, reject) => {
+    barcode.onload = resolve;
+    barcode.onerror = reject;
+    barcode.src = barcodeSource;
+  });
+
+  const canvas = document.createElement("canvas");
+  canvas.width = 1200;
+  canvas.height = 800;
+  const context = canvas.getContext("2d");
+  context.fillStyle = "#fff";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  // The 4BARCODE 4B-2054A driver shifts the printable origin about 1.8 mm
+  // left in its 30x20 mm landscape stock. Keep a wider safe area and move
+  // the actual content right so the physical label is visually centered.
+  const horizontalCalibration = 72;
+  const contentCenterX = canvas.width / 2 + horizontalCalibration;
+  const contentWidth = 940;
+  const barcodeWidth = 820;
+  const nameOffset = showName ? 128 : 88;
+  if (showName) {
+    context.fillStyle = "#000";
+    context.font = "700 44px Arial, sans-serif";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillText(productName, contentCenterX, 58, contentWidth);
+  }
+  context.drawImage(barcode, contentCenterX - barcodeWidth / 2, nameOffset, barcodeWidth, 350);
+  if (showSn) {
+    context.fillStyle = "#000";
+    context.font = "700 50px Consolas, monospace";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillText(serialCode, contentCenterX, 690, contentWidth);
+  }
+  return canvas.toDataURL("image/png");
+}
+
+async function buildSerialLabelPdf(labels, { width, height, gap, columns, showName, showSn }) {
+  const selectedLabels = [...labels].filter((label) => !label.classList.contains("print-excluded"));
+  const pageWidth = columns * width + (columns - 1) * gap;
+  const labelImages = await Promise.all(selectedLabels.map((label) => rasterizeFullSerialLabel(label, { showName, showSn })));
+  const pdfDocument = await window.PDFLib.PDFDocument.create();
+  const mmToPoints = (millimeters) => millimeters * 72 / 25.4;
+  const pageWidthPoints = mmToPoints(pageWidth);
+  const pageHeightPoints = mmToPoints(height);
+  for (const imageData of labelImages) {
+    const embeddedImage = await pdfDocument.embedPng(imageData);
+    const page = pdfDocument.addPage([pageWidthPoints, pageHeightPoints]);
+    page.drawImage(embeddedImage, {
+      x: 0,
+      y: 0,
+      width: pageWidthPoints,
+      height: pageHeightPoints,
+    });
+  }
+  return pdfDocument.save();
+}
+
 async function printSelectedSerialLabels() {
   const selected = selectedSerialCodes();
   if (!selected.size) {
     window.alert("\u0e01\u0e23\u0e38\u0e13\u0e32\u0e40\u0e25\u0e37\u0e2d\u0e01 SN \u0e17\u0e35\u0e48\u0e15\u0e49\u0e2d\u0e07\u0e01\u0e32\u0e23\u0e1e\u0e34\u0e21\u0e1e\u0e4c\u0e2d\u0e22\u0e48\u0e32\u0e07\u0e19\u0e49\u0e2d\u0e22 1 \u0e23\u0e32\u0e22\u0e01\u0e32\u0e23");
+    return;
+  }
+
+  // Open synchronously so Chrome allows the exact-size PDF preview.
+  const printWindow = window.open("", "_blank", "popup=yes,width=900,height=700");
+  if (!printWindow) {
+    window.alert("เบราว์เซอร์บล็อกหน้าต่างพิมพ์ กรุณาอนุญาตป๊อปอัปสำหรับเว็บไซต์นี้ แล้วลองอีกครั้ง");
     return;
   }
 
@@ -1326,32 +1397,26 @@ async function printSelectedSerialLabels() {
   const padding = Math.min(10, Math.max(0, labelControl("[data-label-padding]", 2)));
   const gap = Math.min(10, Math.max(0, labelControl("[data-label-gap]", 0)));
   const columns = Math.min(5, Math.max(1, Math.trunc(labelControl("[data-label-columns]", 1))));
-  const root = document.documentElement;
-  root.style.setProperty("--label-width", `${width}mm`);
-  root.style.setProperty("--label-height", `${height}mm`);
-  root.style.setProperty("--label-padding", `${padding}mm`);
-  root.style.setProperty("--label-gap", `${gap}mm`);
-  root.style.setProperty("--label-columns", columns);
-
   const labels = document.querySelectorAll("[data-serial-label]");
+  const showName = Boolean(document.querySelector("[data-label-show-name]")?.checked);
+  const showSn = Boolean(document.querySelector("[data-label-show-sn]")?.checked);
   for (const label of labels) {
     label.classList.toggle("print-excluded", !selected.has(label.dataset.serialLabel));
-    label.querySelector(".label-product-name")?.classList.toggle("label-hidden", !document.querySelector("[data-label-show-name]")?.checked);
-    label.querySelector(".label-serial-code")?.classList.toggle("label-hidden", !document.querySelector("[data-label-show-sn]")?.checked);
+    label.querySelector(".label-product-name")?.classList.toggle("label-hidden", !showName);
+    label.querySelector(".label-serial-code")?.classList.toggle("label-hidden", !showSn);
   }
 
   await rasterizeSerialBarcodes(labels);
-
-  let printPageStyle = document.querySelector("[data-label-page-style]");
-  if (!printPageStyle) {
-    printPageStyle = document.createElement("style");
-    printPageStyle.dataset.labelPageStyle = "1";
-    document.head.append(printPageStyle);
+  try {
+    const pdfBytes = await buildSerialLabelPdf(labels, { width, height, gap, columns, showName, showSn });
+    const pdfUrl = URL.createObjectURL(new Blob([pdfBytes], { type: "application/pdf" }));
+    printWindow.location.replace(pdfUrl);
+    window.setTimeout(() => URL.revokeObjectURL(pdfUrl), 60000);
+  } catch (error) {
+    printWindow.close();
+    console.error(error);
+    window.alert("ไม่สามารถสร้างไฟล์ฉลากสำหรับพิมพ์ได้ กรุณาลองอีกครั้ง");
   }
-  const pageWidth = columns * width + (columns - 1) * gap;
-  printPageStyle.textContent = `@media print { @page { size: ${pageWidth}mm ${height}mm; margin: 0; } }`;
-  document.body.classList.add("label-printing");
-  window.print();
 }
 
 window.addEventListener("afterprint", () => {

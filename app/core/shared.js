@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
 import QRCode from "qrcode";
 import ExcelJS from "exceljs";
+import bwipjs from "bwip-js";
 import {
   lineDiscountAmount as calculateLineDiscount,
   shippingQuoteForPostalCode as calculateShippingQuote,
@@ -289,23 +290,20 @@ export const code39Patterns = {
 };
 
 export function code39Svg(value) {
-  const clean = String(value || "").toUpperCase().replace(/[^0-9A-Z. $/+%-]/g, "-");
-  const encoded = `*${clean}*`;
-  const narrow = 2;
-  const wide = 5;
-  const gap = 2;
-  let x = 0;
-  const bars = [];
-  for (const character of encoded) {
-    const pattern = code39Patterns[character] || code39Patterns["-"];
-    for (let index = 0; index < pattern.length; index += 1) {
-      const width = pattern[index] === "w" ? wide : narrow;
-      if (index % 2 === 0) bars.push(`<rect x="${x}" y="0" width="${width}" height="42"/>`);
-      x += width;
-    }
-    x += gap;
-  }
-  return `<svg class="serial-barcode" viewBox="0 0 ${x} 42" preserveAspectRatio="none" role="img" aria-label="บาร์โค้ด ${escapeHtml(clean)}"><g fill="#000">${bars.join("")}</g></svg>`;
+  const clean = String(value || "").toUpperCase().replace(/[^\x20-\x7E]/g, "-");
+  const svg = bwipjs.toSVG({
+    bcid: "code128",
+    text: clean,
+    scale: 1,
+    height: 10,
+    includetext: false,
+    paddingwidth: 0,
+    paddingheight: 0,
+  });
+  return svg.replace(
+    "<svg ",
+    `<svg class="serial-barcode" data-barcode-format="code128" preserveAspectRatio="none" role="img" aria-label="บาร์โค้ด ${escapeHtml(clean)}" `,
+  );
 }
 
 export function lineDiscountAmount(gross, type, value) {
