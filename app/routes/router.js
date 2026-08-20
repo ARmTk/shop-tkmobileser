@@ -168,6 +168,24 @@ export function createRoute() {
     return;
   }
 
+  if (url.pathname === "/downloads/phone-shop-facebook-assistant-v1.0.25.zip" && req.method === "GET") {
+    try {
+      const file = path.join(__dirname, "..", "public", "downloads", "phone-shop-facebook-assistant-v1.0.25.zip");
+      const data = await readFile(file);
+      res.writeHead(200, {
+        "Content-Type": "application/zip",
+        "Content-Disposition": 'attachment; filename="phone-shop-facebook-assistant-v1.0.25.zip"',
+        "Content-Length": data.length,
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+      });
+      res.end(data);
+    } catch {
+      notFound(res);
+    }
+    return;
+  }
+
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   if (url.pathname === "/" && req.method === "GET") return dashboard(req, res, session);
   if (url.pathname === "/products" && req.method === "GET") return productsPage(req, res, session);

@@ -49,6 +49,26 @@ async function settingsPage(req, res, session) {
           <div class="shipping-rate-actions"><span class="muted">แก้เฉพาะราคาที่ต้องการ แล้วกดบันทึก</span><button type="submit">บันทึกค่าจัดส่ง</button></div>
         </form>
       </section>
+      <section class="panel extension-install-panel" aria-labelledby="extension-install-title">
+        <div class="extension-install-head">
+          <div>
+            <span class="facebook-contact-eyebrow">CHROME EXTENSION</span>
+            <h2 id="extension-install-title">Phone Shop Facebook Assistant</h2>
+            <p class="muted">ช่วยดึงชื่อลูกค้าและเตรียมร่างข้อความหรือใบเสร็จใน Messenger โดยพนักงานยังเป็นผู้ตรวจและกดส่งเอง</p>
+          </div>
+          <span class="tag ok">เวอร์ชัน 1.0.25</span>
+        </div>
+        <div class="extension-install-actions">
+          <a class="button" href="/downloads/phone-shop-facebook-assistant-v1.0.25.zip" download>ดาวน์โหลด Extension (.zip)</a>
+          <button type="button" class="secondary" data-copy-message="chrome://extensions">คัดลอก chrome://extensions</button>
+        </div>
+        <ol class="extension-install-steps">
+          <li><strong>ดาวน์โหลดและแตกไฟล์ ZIP</strong><span>เก็บโฟลเดอร์ที่แตกแล้วไว้ในตำแหน่งถาวร ห้ามลบหลังติดตั้ง</span></li>
+          <li><strong>เปิดหน้าจัดการส่วนขยาย</strong><span>วาง <code>chrome://extensions</code> ในแถบที่อยู่ แล้วเปิด “โหมดนักพัฒนาซอฟต์แวร์”</span></li>
+          <li><strong>โหลดส่วนขยาย</strong><span>กด “โหลดส่วนขยายที่คลายแพ็กแล้ว” และเลือกโฟลเดอร์ที่แตกไว้</span></li>
+        </ol>
+        <p class="extension-install-note">หากปุ่มส่ง Messenger แจ้งว่าไม่พบ Extension ให้ตรวจว่าส่วนขยายเปิดใช้งานอยู่ แล้วรีเฟรชหน้าระบบหนึ่งครั้ง</p>
+      </section>
       <section class="panel">
         <h2>ข้อความแจ้งใบเสร็จ</h2>
         <form method="post" action="/settings/shop" class="form-grid">
