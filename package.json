@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node app/server.js",
     "dev": "node app/server.js",
-    "check": "node tools/check-source.mjs",
+    "check": "node tools/check-source.mjs && node --check app/public/js/common.js && node --check app/public/app.js",
     "test": "node --test",
     "migrate:short-serials": "node tools/shorten-available-serials.mjs",
     "verify:label-pdf": "node tools/verify-label-pdf.mjs"

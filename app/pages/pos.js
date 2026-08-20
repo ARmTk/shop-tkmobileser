@@ -1,21 +1,16 @@
 import * as shared from "../core/shared.js";
 const { __dirname, port, appName, sessionSecret, databaseUrl, uploadDir, pool, money, packagePresets, weightPresets, remoteAreaPostalCodes, shippingQuoteForPostalCode, deviceGroups, productCategories, sparePartTypes, accessoryTypes, productUnits, groupForDeviceType, appleCatalog, escapeHtml, toNumber, safeFacebookUrl, stripShippingAddressFromNote, code39Patterns, code39Svg, lineDiscountAmount, tlv, crc16Ccitt, promptPayTarget, promptPayPayload, skuSegment, nextProductSku, nextSerialStart, createProductSerials, warrantyDaysFromText, serialStatusLabel, parseCookies, sign, makeSession, readSession, hashPassword, verifyPassword, body, bodyMulti, asArray, formData, saveProductImage, redirect, nav, page, loginPage, initDb, table, statusTag, orderStatusTag, channelLabel, carrierLabel, defaultTrackingMessageTemplate, defaultReceiptMessageTemplate, trackingMessageForOrder, receiptMessageForOrder, trackingNoticeSection, trackingUrl, productForm, savePosCustomer, getSettings, saveSettings, normalizeShippingAddress, formatThaiPhone, parseKexShipment, normalizeKexLocation, shortFacebookUrl, formatKexAddress, escposText, escposLine, kexAddress, kexRecipientName, kexRecipientPhone, kexCodAmount, normalizedHeader, normalizeRecipientMatch, parseKexRecipientInfo, recipientAddressScore, findKexOrderByRecipient, recalculatePendingOrder, nextOrderNo, notFound } = shared;
 
-export function isSellableProduct(product) {
-  return Number(product.stock_on_hand || 0) - Number(product.stock_reserved || 0) > 0;
-}
-
 async function posPage(req, res, session) {
   const url = new URL(req.url, `http://${req.headers.host}`);
   const error = url.searchParams.get("error") || "";
   const receiptOrderNo = url.searchParams.get("receipt") || "";
   const settings = await getSettings();
   const products = await pool.query(
-    "select id, sku, name, brand, model, part_type, price, wholesale_price, stock_on_hand, stock_reserved, image_path from products where is_active and stock_on_hand > stock_reserved order by name",
+    "select id, sku, name, brand, model, part_type, price, wholesale_price, stock_on_hand, stock_reserved, image_path from products where is_active order by name",
   );
   const customers = await pool.query("select id, name, phone, line_id, address, tax_id from customers order by created_at desc limit 80");
   const productCards = products.rows
-    .filter(isSellableProduct)
     .map((p) => {
       const available = Number(p.stock_on_hand) - Number(p.stock_reserved);
       const detail = [p.brand, p.model, p.part_type].filter(Boolean).join(" / ");
@@ -80,15 +75,8 @@ async function posPage(req, res, session) {
       active: "/pos",
       session,
       content: `
-      <section class="panel pos-workspace">
-        <div class="pos-workspace-head">
-          <div>
-            <span class="pos-eyebrow">หน้าขายหน้าร้าน</span>
-            <h2>ออกบิลขายเร็ว</h2>
-            <p>ค้นหา สแกนสินค้า และรับชำระเงินได้ในหน้าจอเดียว</p>
-          </div>
-          <div class="pos-workspace-status"><i></i><span>พร้อมขาย</span><small>บันทึกสต๊อกแบบเรียลไทม์</small></div>
-        </div>
+      <section class="panel">
+        <h2>ออกบิลขายเร็ว</h2>
         ${error === "stock" ? `<p class="error">สินค้าไม่พอขาย กรุณาตรวจจำนวนพร้อมขายก่อนทำรายการ</p>` : ""}
         ${error === "empty" ? `<p class="error">กรุณาเลือกสินค้าอย่างน้อย 1 รายการก่อนขาย</p>` : ""}
         ${error === "facebook_url" ? `<p class="error">กรุณากรอก URL แชต Messenger ก่อนบันทึกการขาย</p>` : ""}
@@ -199,11 +187,12 @@ async function posPage(req, res, session) {
           <div class="modal-head">
             <div>
               <h2 id="product-picker-title">เลือกสินค้า</h2>
-              <p class="muted">แสดงเฉพาะสินค้าที่พร้อมขาย ค้นหาแล้วกดรายการที่ต้องการขาย</p>
+              <p class="muted">ค้นหาแล้วกดรายการที่ต้องการขาย</p>
             </div>
             <button type="button" class="secondary" data-close-product-picker>ปิด</button>
           </div>
           <input data-product-search placeholder="ค้นหา SKU, ชื่อสินค้า, รุ่น หรือประเภทอะไหล่">
+          <p class="picker-empty muted" data-product-search-empty hidden>ไม่พบสินค้าที่ตรงกับคำค้นหา</p>
           <div class="picker-list">${productCards}</div>
         </div>
       </div>

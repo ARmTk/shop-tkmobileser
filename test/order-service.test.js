@@ -15,13 +15,21 @@ test("discounts are clamped to valid order totals", () => {
 test("Thai shipping address can be classified by postal code", () => {
   const remote = new Set(["58130"]);
   assert.deepEqual(
-    shippingQuoteForPostalCode("99 หมู่ 1 อ.ปาย จ.แม่ฮ่องสอน 58130", remote),
+    shippingQuoteForPostalCode("99 หมู่ 1 อ.ปาย จ.แม่ฮ่องสอน 58130", remote, { shipping_rate_box_s_remote: "125" }, "box_s"),
     {
       postalCode: "58130",
       isRemote: true,
       zone: "remote",
-      fee: 110,
+      fee: 125,
       label: "พื้นที่ห่างไกล",
     },
   );
+});
+
+test("shipping rates use the selected package and wait for one when it is missing", () => {
+  const remote = new Set(["58130"]);
+  const settings = { shipping_rate_box_s_standard: "65", shipping_rate_box_s_remote: "125" };
+  assert.equal(shippingQuoteForPostalCode("83150", remote, settings, "box_s").fee, 65);
+  assert.equal(shippingQuoteForPostalCode("", remote, settings, "box_s").fee, 0);
+  assert.equal(shippingQuoteForPostalCode("83150", remote, settings).fee, 0);
 });

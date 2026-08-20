@@ -61,6 +61,21 @@ document.addEventListener("click", (event) => {
 
 document.addEventListener("submit", savePageScrollPosition, { capture: true });
 
+document.addEventListener("submit", (event) => {
+  const form = event.target.closest("[data-confirm-tracking-sent]");
+  if (!form || form.dataset.confirmed === "true") return;
+  event.preventDefault();
+  if (document.querySelector("[data-tracking-confirm-modal]")) return;
+  const formId = form.id || `tracking-sent-${Date.now()}`;
+  form.id = formId;
+  const modal = document.createElement("div");
+  modal.className = "modal-backdrop";
+  modal.dataset.trackingConfirmModal = "";
+  modal.dataset.formId = formId;
+  modal.innerHTML = `<section class="modal-window tracking-confirm-modal" role="dialog" aria-modal="true" aria-labelledby="tracking-confirm-title"><div class="tracking-confirm-icon">✓</div><div><span class="tag warn">ยืนยันการแจ้งเลขพัสดุ</span><h2 id="tracking-confirm-title">ส่งข้อความให้ลูกค้าแล้วใช่ไหม?</h2><p class="muted">เมื่อยืนยัน รายการนี้จะเปลี่ยนเป็น “แจ้งเลขพัสดุแล้ว”</p></div><div class="actions tracking-confirm-actions"><button type="button" class="secondary" data-close-tracking-confirm>กลับไปตรวจสอบ</button><button type="button" data-confirm-tracking-sent>ยืนยันและบันทึก</button></div></section>`;
+  document.body.appendChild(modal);
+}, { capture: true });
+
 const textDelete = "\u0e25\u0e1a";
 const textDiscount = "\u0e25\u0e14";
 const textDiscountBaht = "\u0e25\u0e14\u0e1a\u0e32\u0e17";
@@ -82,6 +97,7 @@ const textTransferType = "\u0e23\u0e39\u0e1b\u0e41\u0e1a\u0e1a\u0e01\u0e32\u0e23
 const textPromptPay = "QR Code \u0e1e\u0e23\u0e49\u0e2d\u0e21\u0e40\u0e1e\u0e22\u0e4c";
 const textBank = "\u0e1a\u0e31\u0e0d\u0e0a\u0e35\u0e18\u0e19\u0e32\u0e04\u0e32\u0e23";
 const textGateway = "Payment Gateway";
+const cleanFacebookCustomerName = (value) => String(value || "").replace(/(?:กำลังใช้งาน|กำลังออนไลน์|active\s*now|online\s*now)/gi, " ").replace(/\s+/g, " ").trim().slice(0, 160);
 const textBankInfo = "\u0e18\u0e19\u0e32\u0e04\u0e32\u0e23: \u0e15\u0e31\u0e49\u0e07\u0e04\u0e48\u0e32\u0e20\u0e32\u0e22\u0e2b\u0e25\u0e31\u0e07<br>\u0e40\u0e25\u0e02\u0e1a\u0e31\u0e0d\u0e0a\u0e35: 000-000-0000<br>\u0e0a\u0e37\u0e48\u0e2d\u0e1a\u0e31\u0e0d\u0e0a\u0e35: Phone Shop";
 const textReserveStock = "\u0e1a\u0e31\u0e19\u0e17\u0e36\u0e01\u0e40\u0e1b\u0e47\u0e19\u0e23\u0e2d\u0e0a\u0e33\u0e23\u0e30\u0e41\u0e25\u0e30\u0e08\u0e2d\u0e07\u0e2a\u0e15\u0e4a\u0e2d\u0e01\u0e44\u0e27\u0e49\u0e01\u0e48\u0e2d\u0e19";
 const textGatewayInfo = "\u0e17\u0e14\u0e2a\u0e2d\u0e1a flow Gateway: \u0e1a\u0e31\u0e19\u0e17\u0e36\u0e01\u0e0a\u0e33\u0e23\u0e30\u0e41\u0e25\u0e49\u0e27\u0e41\u0e25\u0e30\u0e15\u0e31\u0e14\u0e2a\u0e15\u0e4a\u0e2d\u0e01\u0e17\u0e31\u0e19\u0e17\u0e35";
@@ -101,6 +117,21 @@ const checkoutTexts = {
   },
 };
 
+function updateOrderShippingQuote(select) {
+  const form = select.closest("form");
+  const quote = form?.querySelector("[data-shipping-quote]");
+  const value = quote?.querySelector("[data-shipping-quote-value]");
+  if (!quote || !value) return;
+  const option = select.selectedOptions[0];
+  if (!option?.value) {
+    quote.classList.add("muted");
+    value.textContent = "เลือกขนาดกล่องเพื่อคำนวณ";
+    return;
+  }
+  quote.classList.remove("muted");
+  value.textContent = `${option.dataset.shippingLabel || "ค่าจัดส่ง"} ${thb.format(Number(option.dataset.shippingFee || 0))}`;
+}
+
 document.addEventListener("change", (event) => {
   if (event.target.matches("[data-serial-checkbox]")) {
     updateSelectedLabelCount();
@@ -113,7 +144,7 @@ document.addEventListener("change", (event) => {
     return;
   }
 
-  if (event.target.matches("[data-label-show-name], [data-label-show-sn]")) {
+  if (event.target.matches("[data-label-show-name], [data-label-show-sku], [data-label-show-sn]")) {
     saveLabelSettings();
     return;
   }
@@ -137,6 +168,11 @@ document.addEventListener("change", (event) => {
 
   if (event.target.name === "category_id") {
     updatePartTypeOptions(event.target.closest("form"));
+    return;
+  }
+
+  if (event.target.matches("[data-package-preset]")) {
+    updateOrderShippingQuote(event.target);
     return;
   }
 
@@ -311,6 +347,23 @@ document.addEventListener("click", (event) => {
     return;
   }
 
+  const closeTrackingConfirm = event.target.closest("[data-close-tracking-confirm]");
+  if (closeTrackingConfirm) {
+    closeTrackingConfirm.closest("[data-tracking-confirm-modal]")?.remove();
+    return;
+  }
+
+  const confirmTrackingSent = event.target.closest("[data-confirm-tracking-sent]");
+  if (confirmTrackingSent && !confirmTrackingSent.matches("form")) {
+    const modal = confirmTrackingSent.closest("[data-tracking-confirm-modal]");
+    const form = document.getElementById(modal?.dataset.formId || "");
+    if (!form) return;
+    form.dataset.confirmed = "true";
+    modal.remove();
+    form.requestSubmit();
+    return;
+  }
+
   const closeKexExport = event.target.closest("[data-close-kex-export]");
   if (closeKexExport) {
     closeKexExport.closest("[data-kex-export-modal]")?.remove();
@@ -327,7 +380,7 @@ document.addEventListener("click", (event) => {
       return;
     }
     kexDownload.disabled = true;
-    if (status) status.textContent = `กำลังดาวน์โหลด ${orders.length} ออเดอร์ และเปลี่ยนรายการพร้อมจัดส่งเป็น “กำลังจัด”...`;
+    if (status) status.textContent = `กำลังดาวน์โหลด ${orders.length} ออเดอร์ และเปลี่ยนรายการพร้อมจัดส่งเป็น “รอนำเข้าระบบ KEX - เรียกรถเข้ารับ”...`;
     const query = new URLSearchParams();
     orders.forEach((orderNo) => query.append("order", orderNo));
     const frame = document.createElement("iframe");
@@ -354,17 +407,18 @@ document.addEventListener("click", (event) => {
       clearTimeout(timeout);
       window.removeEventListener("message", onResult);
       facebookOpenChatButton.disabled = false;
-      if (data.ok && data.customerName && facebookOpenChatButton.dataset.orderNo) {
+      const customerName = cleanFacebookCustomerName(data.customerName);
+      if (data.ok && customerName && facebookOpenChatButton.dataset.orderNo) {
         fetch(`/orders/${encodeURIComponent(facebookOpenChatButton.dataset.orderNo)}/facebook-name`, {
           method: "POST",
           headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: new URLSearchParams({ facebook_display_name: data.customerName }).toString(),
+          body: new URLSearchParams({ facebook_display_name: customerName }).toString(),
         }).then(() => {
           const label = document.querySelector("[data-order-customer-name]");
-          if (label) label.textContent = data.customerName;
+          if (label) label.textContent = customerName;
         }).catch(() => {});
       }
-      facebookOpenChatButton.textContent = data.ok ? (data.customerName ? `ดึงชื่อ ${data.customerName} แล้ว` : "เปิดแชตแล้ว") : original;
+      facebookOpenChatButton.textContent = data.ok ? (customerName ? `ดึงชื่อ ${customerName} แล้ว` : "เปิดแชตแล้ว") : original;
       if (data.ok) setTimeout(() => { facebookOpenChatButton.textContent = original; }, 2500);
     };
     window.addEventListener("message", onResult);
@@ -529,28 +583,6 @@ document.addEventListener("click", (event) => {
   const selectionButton = event.target.closest("[data-select-labels]");
   if (selectionButton) {
     selectSerialLabels(selectionButton.dataset.selectLabels);
-    return;
-  }
-
-  if (event.target.closest("[data-open-label-settings]")) {
-    const modal = document.querySelector("[data-label-settings-modal]");
-    if (!modal) return;
-    modal.hidden = false;
-    modal.querySelector("[data-label-preset]")?.focus();
-    return;
-  }
-
-  if (event.target.closest("[data-apply-printer-profile]")) {
-    applyPrinterProfile4B2054A();
-    return;
-  }
-
-  if (
-    event.target.closest("[data-close-label-settings]")
-    || event.target.matches("[data-label-settings-modal]")
-  ) {
-    const modal = document.querySelector("[data-label-settings-modal]");
-    if (modal) modal.hidden = true;
     return;
   }
 
@@ -758,11 +790,6 @@ document.addEventListener("submit", (event) => {
 
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
-    const labelSettings = document.querySelector("[data-label-settings-modal]");
-    if (labelSettings && !labelSettings.hidden) {
-      labelSettings.hidden = true;
-      document.querySelector("[data-open-label-settings]")?.focus();
-    }
     closeProductPicker();
     closeOrderProductPicker();
     closeCustomerModal();
@@ -1107,9 +1134,14 @@ function submitPosCheckout(printAfter) {
 function filterProductPicker(input) {
   const query = input.value.trim().toLowerCase();
   const picker = input.closest("[data-product-picker]");
+  let matches = 0;
   for (const item of picker?.querySelectorAll("[data-pick-product]") || []) {
-    item.hidden = Boolean(query) && !item.dataset.search.includes(query);
+    const matched = !query || String(item.dataset.search || "").includes(query);
+    item.hidden = !matched;
+    if (matched) matches++;
   }
+  const empty = picker?.querySelector("[data-product-search-empty]");
+  if (empty) empty.hidden = !query || matches > 0;
 }
 
 function productMatchesQuery(button, query) {
@@ -1252,34 +1284,11 @@ function applyLabelPreset(preset) {
   document.querySelector("[data-label-height]").value = height;
 }
 
-function applyPrinterProfile4B2054A() {
-  const designer = document.querySelector("[data-label-designer]");
-  if (!designer) return;
-  const values = [
-    ["[data-label-preset]", "30x20"],
-    ["[data-label-width]", "30"],
-    ["[data-label-height]", "20"],
-    ["[data-label-padding]", "2"],
-    ["[data-label-gap]", "0"],
-    ["[data-label-columns]", "1"],
-  ];
-  for (const [selector, value] of values) {
-    const input = designer.querySelector(selector);
-    if (input) input.value = value;
-  }
-  const showName = designer.querySelector("[data-label-show-name]");
-  const showSn = designer.querySelector("[data-label-show-sn]");
-  if (showName) showName.checked = true;
-  if (showSn) showSn.checked = true;
-  saveLabelSettings();
-  const status = designer.querySelector("[data-label-profile-status]");
-  if (status) status.textContent = "ใช้ค่ามาตรฐาน 4B-2054A แล้ว";
-}
-
 function saveLabelSettings() {
   const designer = document.querySelector("[data-label-designer]");
   if (!designer) return;
   const settings = {
+    version: 4,
     preset: designer.querySelector("[data-label-preset]")?.value,
     width: designer.querySelector("[data-label-width]")?.value,
     height: designer.querySelector("[data-label-height]")?.value,
@@ -1287,17 +1296,33 @@ function saveLabelSettings() {
     gap: designer.querySelector("[data-label-gap]")?.value,
     columns: designer.querySelector("[data-label-columns]")?.value,
     showName: designer.querySelector("[data-label-show-name]")?.checked,
+    showSku: designer.querySelector("[data-label-show-sku]")?.checked,
     showSn: designer.querySelector("[data-label-show-sn]")?.checked,
   };
-  window.localStorage.setItem("phoneShopLabelSettingsV3", JSON.stringify(settings));
+  window.localStorage.setItem("phoneShopLabelSettings", JSON.stringify(settings));
 }
 
 function loadLabelSettings() {
   const designer = document.querySelector("[data-label-designer]");
   if (!designer) return;
   try {
-    const settings = JSON.parse(window.localStorage.getItem("phoneShopLabelSettingsV3") || "null");
+    const settings = JSON.parse(window.localStorage.getItem("phoneShopLabelSettings") || "null");
     if (!settings) return;
+    // Migrate former defaults to the shop's landscape 30 × 20 SN sticker.
+    if (!settings.version && String(settings.width) === "60" && String(settings.height) === "40") {
+      settings.preset = "30x20";
+      settings.width = "30";
+      settings.height = "20";
+      settings.padding = "1";
+      settings.columns = "1";
+    }
+    if (Number(settings.version || 0) < 4 && String(settings.width) === "20" && String(settings.height) === "30") {
+      settings.preset = "30x20";
+      settings.width = "30";
+      settings.height = "20";
+      settings.padding = "1";
+      settings.columns = "1";
+    }
     const fields = [
       ["[data-label-preset]", settings.preset], ["[data-label-width]", settings.width],
       ["[data-label-height]", settings.height], ["[data-label-padding]", settings.padding],
@@ -1308,9 +1333,10 @@ function loadLabelSettings() {
       if (input && value !== undefined) input.value = value;
     }
     designer.querySelector("[data-label-show-name]").checked = settings.showName !== false;
+    designer.querySelector("[data-label-show-sku]").checked = settings.showSku !== false;
     designer.querySelector("[data-label-show-sn]").checked = settings.showSn !== false;
   } catch {
-    window.localStorage.removeItem("phoneShopLabelSettingsV3");
+    window.localStorage.removeItem("phoneShopLabelSettings");
   }
 }
 
@@ -1333,162 +1359,47 @@ function selectSerialLabels(mode) {
   updateSelectedLabelCount();
 }
 
-async function rasterizeSerialBarcodes(labels) {
-  await Promise.all([...labels].map(async (label) => {
-    const barcode = label.querySelector("svg.serial-barcode");
-    if (!barcode || barcode.dataset.rasterized) return;
-    const xml = new XMLSerializer().serializeToString(barcode);
-    const source = URL.createObjectURL(new Blob([xml], { type: "image/svg+xml" }));
-    try {
-      const image = new Image();
-      await new Promise((resolve, reject) => {
-        image.onload = resolve;
-        image.onerror = reject;
-        image.src = source;
-      });
-      const canvas = document.createElement("canvas");
-      canvas.width = 900;
-      canvas.height = 180;
-      const context = canvas.getContext("2d");
-      context.fillStyle = "#fff";
-      context.fillRect(0, 0, canvas.width, canvas.height);
-      context.drawImage(image, 0, 0, canvas.width, canvas.height);
-      const raster = document.createElement("img");
-      raster.className = "serial-barcode";
-      raster.alt = barcode.getAttribute("aria-label") || "บาร์โค้ด";
-      raster.dataset.rasterized = "1";
-      raster.src = canvas.toDataURL("image/png");
-      barcode.replaceWith(raster);
-    } finally {
-      URL.revokeObjectURL(source);
-    }
-  }));
-}
-
-async function rasterizeFullSerialLabel(label, { showName, showSn }) {
-  const barcodeSource = label.querySelector(".serial-barcode")?.getAttribute("src") || "";
-  const productName = label.querySelector(".label-product-name")?.textContent?.trim() || "";
-  const serialCode = label.querySelector(".label-serial-code")?.textContent?.trim() || "";
-  const barcode = new Image();
-  await new Promise((resolve, reject) => {
-    barcode.onload = resolve;
-    barcode.onerror = reject;
-    barcode.src = barcodeSource;
-  });
-
-  const canvas = document.createElement("canvas");
-  canvas.width = 1200;
-  canvas.height = 800;
-  const context = canvas.getContext("2d");
-  context.imageSmoothingEnabled = false;
-  context.fillStyle = "#fff";
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  // The 4BARCODE 4B-2054A shifts the physical print origin left by about
-  // 1.8 mm on 30x20 mm stock, so compensate only in the generated label.
-  const horizontalCalibration = 72;
-  const contentCenterX = canvas.width / 2 + horizontalCalibration;
-  const contentWidth = 1080;
-  const barcodeWidth = 1000;
-  const nameOffset = showName ? 138 : 90;
-  if (showName) {
-    context.fillStyle = "#000";
-    context.font = "700 68px Arial, sans-serif";
-    context.textAlign = "center";
-    context.textBaseline = "middle";
-    context.fillText(productName, contentCenterX, 64, contentWidth);
-  }
-  context.drawImage(barcode, contentCenterX - barcodeWidth / 2, nameOffset, barcodeWidth, 390);
-  if (showSn) {
-    context.fillStyle = "#000";
-    context.font = "700 76px Consolas, monospace";
-    context.textAlign = "center";
-    context.textBaseline = "middle";
-    context.fillText(serialCode, contentCenterX, 682, contentWidth);
-  }
-
-  // Thermal printers produce sharper output from a true black/white image.
-  // Remove anti-aliased gray pixels after drawing the complete label.
-  const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
-  for (let index = 0; index < imageData.data.length; index += 4) {
-    const luminance = (
-      imageData.data[index]
-      + imageData.data[index + 1]
-      + imageData.data[index + 2]
-    ) / 3;
-    const tone = luminance < 205 ? 0 : 255;
-    imageData.data[index] = tone;
-    imageData.data[index + 1] = tone;
-    imageData.data[index + 2] = tone;
-    imageData.data[index + 3] = 255;
-  }
-  context.putImageData(imageData, 0, 0);
-  return canvas.toDataURL("image/png");
-}
-
-async function buildSerialLabelPdf(labels, { width, height, gap, columns, showName, showSn }) {
-  const selectedLabels = [...labels].filter((label) => !label.classList.contains("print-excluded"));
-  const pageWidth = columns * width + (columns - 1) * gap;
-  const labelImages = await Promise.all(selectedLabels.map((label) => rasterizeFullSerialLabel(label, { showName, showSn })));
-  const pdfDocument = await window.PDFLib.PDFDocument.create();
-  const mmToPoints = (millimeters) => millimeters * 72 / 25.4;
-  const pageWidthPoints = mmToPoints(pageWidth);
-  const pageHeightPoints = mmToPoints(height);
-  for (const imageData of labelImages) {
-    const embeddedImage = await pdfDocument.embedPng(imageData);
-    const page = pdfDocument.addPage([pageWidthPoints, pageHeightPoints]);
-    page.drawImage(embeddedImage, {
-      x: 0,
-      y: 0,
-      width: pageWidthPoints,
-      height: pageHeightPoints,
-    });
-  }
-  return pdfDocument.save();
-}
-
-async function printSelectedSerialLabels() {
+function printSelectedSerialLabels() {
   const selected = selectedSerialCodes();
   if (!selected.size) {
     window.alert("\u0e01\u0e23\u0e38\u0e13\u0e32\u0e40\u0e25\u0e37\u0e2d\u0e01 SN \u0e17\u0e35\u0e48\u0e15\u0e49\u0e2d\u0e07\u0e01\u0e32\u0e23\u0e1e\u0e34\u0e21\u0e1e\u0e4c\u0e2d\u0e22\u0e48\u0e32\u0e07\u0e19\u0e49\u0e2d\u0e22 1 \u0e23\u0e32\u0e22\u0e01\u0e32\u0e23");
     return;
   }
 
-  // Open synchronously so Chrome allows the exact-size PDF preview.
-  const printWindow = window.open("", "_blank", "popup=yes,width=900,height=700");
-  if (!printWindow) {
-    window.alert("เบราว์เซอร์บล็อกหน้าต่างพิมพ์ กรุณาอนุญาตป๊อปอัปสำหรับเว็บไซต์นี้ แล้วลองอีกครั้ง");
-    return;
-  }
-
-  const width = Math.min(110, Math.max(20, labelControl("[data-label-width]", 60)));
-  const height = Math.min(150, Math.max(15, labelControl("[data-label-height]", 40)));
-  const padding = Math.min(10, Math.max(0, labelControl("[data-label-padding]", 2)));
+  const width = Math.min(110, Math.max(20, labelControl("[data-label-width]", 30)));
+  const height = Math.min(150, Math.max(15, labelControl("[data-label-height]", 20)));
+  const padding = Math.min(10, Math.max(0, labelControl("[data-label-padding]", 1)));
   const gap = Math.min(10, Math.max(0, labelControl("[data-label-gap]", 0)));
   const columns = Math.min(5, Math.max(1, Math.trunc(labelControl("[data-label-columns]", 1))));
-  const labels = document.querySelectorAll("[data-serial-label]");
-  const showName = Boolean(document.querySelector("[data-label-show-name]")?.checked);
-  const showSn = Boolean(document.querySelector("[data-label-show-sn]")?.checked);
-  for (const label of labels) {
+  const root = document.documentElement;
+  root.style.setProperty("--label-width", `${width}mm`);
+  root.style.setProperty("--label-height", `${height}mm`);
+  root.style.setProperty("--label-padding", `${padding}mm`);
+  root.style.setProperty("--label-gap", `${gap}mm`);
+  root.style.setProperty("--label-columns", columns);
+
+  for (const label of document.querySelectorAll("[data-serial-label]")) {
     label.classList.toggle("print-excluded", !selected.has(label.dataset.serialLabel));
-    label.querySelector(".label-product-name")?.classList.toggle("label-hidden", !showName);
-    label.querySelector(".label-serial-code")?.classList.toggle("label-hidden", !showSn);
+    label.querySelector(".label-product-name")?.classList.toggle("label-hidden", !document.querySelector("[data-label-show-name]")?.checked);
+    label.querySelector(".label-product-sku")?.classList.toggle("label-hidden", !document.querySelector("[data-label-show-sku]")?.checked);
+    label.querySelector(".label-serial-code")?.classList.toggle("label-hidden", !document.querySelector("[data-label-show-sn]")?.checked);
   }
 
-  await rasterizeSerialBarcodes(labels);
-  try {
-    const pdfBytes = await buildSerialLabelPdf(labels, { width, height, gap, columns, showName, showSn });
-    const pdfUrl = URL.createObjectURL(new Blob([pdfBytes], { type: "application/pdf" }));
-    printWindow.location.replace(pdfUrl);
-    window.setTimeout(() => URL.revokeObjectURL(pdfUrl), 60000);
-  } catch (error) {
-    printWindow.close();
-    console.error(error);
-    window.alert("ไม่สามารถสร้างไฟล์ฉลากสำหรับพิมพ์ได้ กรุณาลองอีกครั้ง");
+  let printPageStyle = document.querySelector("[data-label-page-style]");
+  if (!printPageStyle) {
+    printPageStyle = document.createElement("style");
+    printPageStyle.dataset.labelPageStyle = "1";
+    document.head.append(printPageStyle);
   }
+  const pageWidth = columns * width + (columns - 1) * gap;
+  printPageStyle.textContent = `@media print { @page { size: ${pageWidth}mm ${height}mm; margin: 0; } html, body { width: ${pageWidth}mm !important; min-width: ${pageWidth}mm !important; height: ${height}mm !important; min-height: ${height}mm !important; margin: 0 !important; } }`;
+  document.body.classList.toggle("label-landscape", width >= 30 && height <= 20);
+  document.body.classList.add("label-printing");
+  window.print();
 }
 
 window.addEventListener("afterprint", () => {
-  document.body.classList.remove("label-printing");
+  document.body.classList.remove("label-printing", "label-landscape");
   document.querySelectorAll("[data-serial-label]").forEach((label) => label.classList.remove("print-excluded"));
 });
 

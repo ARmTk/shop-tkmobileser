@@ -48,6 +48,9 @@ import { testResetPage } from "../pages/settings.js";
 import { resetTestOrders } from "../pages/settings.js";
 import { updateShopSettings } from "../pages/settings.js";
 import { changePassword } from "../pages/settings.js";
+import { backupsPage } from "../pages/settings.js";
+import { createVersionBackup } from "../pages/settings.js";
+import { downloadVersionBackup } from "../pages/settings.js";
 const { __dirname, port, appName, sessionSecret, databaseUrl, uploadDir, pool, money, packagePresets, weightPresets, remoteAreaPostalCodes, shippingQuoteForPostalCode, deviceGroups, productCategories, sparePartTypes, accessoryTypes, productUnits, groupForDeviceType, appleCatalog, escapeHtml, toNumber, safeFacebookUrl, stripShippingAddressFromNote, code39Patterns, code39Svg, lineDiscountAmount, tlv, crc16Ccitt, promptPayTarget, promptPayPayload, skuSegment, nextProductSku, nextSerialStart, createProductSerials, warrantyDaysFromText, serialStatusLabel, parseCookies, sign, makeSession, readSession, hashPassword, verifyPassword, body, bodyMulti, asArray, formData, saveProductImage, redirect, nav, page, loginPage, initDb, table, statusTag, orderStatusTag, channelLabel, carrierLabel, defaultTrackingMessageTemplate, defaultReceiptMessageTemplate, trackingMessageForOrder, receiptMessageForOrder, trackingNoticeSection, trackingUrl, productForm, savePosCustomer, getSettings, saveSettings, normalizeShippingAddress, formatThaiPhone, parseKexShipment, normalizeKexLocation, shortFacebookUrl, formatKexAddress, escposText, escposLine, kexAddress, kexRecipientName, kexRecipientPhone, kexCodAmount, normalizedHeader, normalizeRecipientMatch, parseKexRecipientInfo, recipientAddressScore, findKexOrderByRecipient, recalculatePendingOrder, nextOrderNo, notFound } = shared;
 
 export function createRoute() {
@@ -67,19 +70,6 @@ export function createRoute() {
       notFound(res);
     }
     return;
-  }
-  if (url.pathname === "/vendor/pdf-lib.min.js") {
-    try {
-      const file = path.join(__dirname, "..", "..", "node_modules", "pdf-lib", "dist", "pdf-lib.min.js");
-      const data = await readFile(file);
-      res.writeHead(200, {
-        "Content-Type": "application/javascript; charset=utf-8",
-        "Cache-Control": "public, max-age=31536000, immutable",
-      });
-      return res.end(data);
-    } catch {
-      return notFound(res);
-    }
   }
   if (url.pathname.startsWith("/public/")) {
     const file = path.join(__dirname, "..", url.pathname);
@@ -243,6 +233,7 @@ export function createRoute() {
   if (url.pathname.startsWith("/orders/") && url.pathname.endsWith("/facebook-name") && req.method === "POST") {
     const orderNo = decodeURIComponent(url.pathname.split("/")[2]);
     await saveFacebookDisplayName(req, orderNo);
+    if (url.searchParams.get("return") === "order") return redirect(res, `/orders/${orderNo}`);
     res.statusCode = 204;
     return res.end();
   }
@@ -268,6 +259,9 @@ export function createRoute() {
   }
   if (url.pathname === "/reports" && req.method === "GET") return reportsPage(req, res, session);
   if (url.pathname === "/settings" && req.method === "GET") return settingsPage(req, res, session);
+  if (url.pathname === "/backups" && req.method === "GET") return backupsPage(req, res, session, url);
+  if (url.pathname === "/backups" && req.method === "POST") return createVersionBackup(req, res, session);
+  if (url.pathname.startsWith("/backups/") && url.pathname.endsWith("/download") && req.method === "GET") return downloadVersionBackup(req, res, session, decodeURIComponent(url.pathname.split("/")[2]));
   if (url.pathname === "/test-reset" && req.method === "GET") return testResetPage(req, res, session, url);
   if (url.pathname === "/test-reset" && req.method === "POST") return resetTestOrders(req, res, session);
   if (url.pathname === "/settings/shop" && req.method === "POST") return updateShopSettings(req, res);

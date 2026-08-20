@@ -21,6 +21,10 @@ test("serial label template avoids repeating the SKU beneath the serial barcode"
   assert.match(template, /data-apply-printer-profile/);
   assert.match(template, /4BARCODE 4B-2054A/);
   assert.match(template, /Scale 100%/);
+  assert.match(template, /data-apply-imac-printer-profile/);
+  assert.match(template, /iMac \/ macOS/);
+  assert.match(template, /ดาวน์โหลดชุดติดตั้ง \+ คู่มือ/);
+  assert.match(template, /downloads\/TK-30x20-4B-2054A-iMac\.zip/);
 });
 
 test("4B-2054A profile applies and saves the complete 30 x 20 mm configuration", async () => {
@@ -33,4 +37,16 @@ test("4B-2054A profile applies and saves the complete 30 x 20 mm configuration",
   assert.match(script, /\["\[data-label-gap\]", "0"\]/);
   assert.match(script, /\["\[data-label-columns\]", "1"\]/);
   assert.match(script, /saveLabelSettings\(\)/);
+});
+
+test("iMac profile keeps its own calibration on a direct 30 x 20 PDF", async () => {
+  const script = await readFile(new URL("../app/public/js/common.js", import.meta.url), "utf8");
+  assert.match(script, /function applyPrinterProfileIMac\(\)/);
+  assert.match(script, /applyLabelPrinterProfile\("imac"/);
+  assert.match(script, /data-label-printer-profile/);
+  assert.match(script, /const horizontalCalibration = printerProfile === "4barcode" \? 72 : 0/);
+  assert.match(script, /pdfDocument\.addPage\(\[pageWidthPoints, pageHeightPoints\]\)/);
+  assert.doesNotMatch(script, /page\.setRotation/);
+  assert.doesNotMatch(script, /rotateForImac|PDFLib\.degrees\(90\)/);
+  assert.match(script, /x: 0,\s+y: 0,\s+width: pageWidthPoints,\s+height: pageHeightPoints/);
 });
