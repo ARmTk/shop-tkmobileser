@@ -11,7 +11,6 @@ export function renderNav(active) {
         ["kex_processing", "กำลังจัดส่ง", "processing"],
         ["shipped", "จัดส่งแล้ว", "shipped"],
         ["delivered", "ส่งสำเร็จ", "delivered"],
-        ["completed", "สำเร็จ", "completed"],
         ["cancelled", "ยกเลิก", "cancelled"],
       ]],
     ]],
@@ -41,7 +40,7 @@ export function renderPage({ title, active = "/", session, content, appName, esc
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${escapeHtml(title)} - ${escapeHtml(appName)}</title>
-  <link rel="stylesheet" href="/public/styles.css?v=20260729-modern-retail-pos">
+  <link rel="stylesheet" href="/public/styles.css?v=20260813-stock-filter-v2-1">
 </head>
 <body class="page-${pageName}">
   <div class="app">
@@ -67,7 +66,8 @@ export function renderPage({ title, active = "/", session, content, appName, esc
       ${content}
     </main>
   </div>
-  <script src="/public/app.js?v=20260712-facebook-assistant-v2"></script>
+  <script src="/vendor/pdf-lib.min.js?v=1.17.1"></script>
+  <script src="/public/app.js?v=20260805-imac-html-30x20-v19"></script>
 </body>
 </html>`;
 }

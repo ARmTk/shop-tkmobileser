@@ -113,7 +113,7 @@ document.addEventListener("change", (event) => {
     return;
   }
 
-  if (event.target.matches("[data-label-show-name], [data-label-show-sku], [data-label-show-sn]")) {
+  if (event.target.matches("[data-label-show-name], [data-label-show-sn]")) {
     saveLabelSettings();
     return;
   }
@@ -320,21 +320,21 @@ document.addEventListener("click", (event) => {
   const kexDownload = event.target.closest("[data-kex-download]");
   if (kexDownload) {
     const modal = kexDownload.closest("[data-kex-export-modal]");
-    const orders = [...(modal?.querySelectorAll("[data-kex-export-order]:checked") || [])].map((input) => input.value);
+    const exportOrders = [...(modal?.querySelectorAll("[data-kex-export-order]:checked") || [])].map((input) => input.value);
+    const reprintOrders = [...(modal?.querySelectorAll("[data-kex-reprint-order]:checked") || [])].map((input) => input.value);
+    const orders = [...exportOrders, ...reprintOrders];
     const status = modal?.querySelector("[data-kex-export-status]");
     if (!orders.length) {
       if (status) status.textContent = "กรุณาเลือกออเดอร์อย่างน้อย 1 รายการ";
       return;
     }
     kexDownload.disabled = true;
-    if (status) status.textContent = `กำลังดาวน์โหลด ${orders.length} ออเดอร์ และเปลี่ยนรายการพร้อมจัดส่งเป็น “กำลังจัด”...`;
+    if (status) status.textContent = `กำลังสร้างไฟล์ KEX สำหรับ ${orders.length} ออเดอร์...`;
     const query = new URLSearchParams();
     orders.forEach((orderNo) => query.append("order", orderNo));
-    const frame = document.createElement("iframe");
-    frame.hidden = true;
-    frame.src = `/shipping/kex-export.xlsx?${query.toString()}`;
-    document.body.appendChild(frame);
-    window.setTimeout(() => window.location.reload(), 1400);
+    if (reprintOrders.length) query.set("reprint", "1");
+    const downloadUrl = `/shipping/kex-export.xlsx?${query.toString()}`;
+    window.location.assign(downloadUrl);
     return;
   }
 
@@ -529,6 +529,33 @@ document.addEventListener("click", (event) => {
   const selectionButton = event.target.closest("[data-select-labels]");
   if (selectionButton) {
     selectSerialLabels(selectionButton.dataset.selectLabels);
+    return;
+  }
+
+  if (event.target.closest("[data-open-label-settings]")) {
+    const modal = document.querySelector("[data-label-settings-modal]");
+    if (!modal) return;
+    modal.hidden = false;
+    modal.querySelector("[data-label-preset]")?.focus();
+    return;
+  }
+
+  if (event.target.closest("[data-apply-printer-profile]")) {
+    applyPrinterProfile4B2054A();
+    return;
+  }
+
+  if (event.target.closest("[data-apply-imac-printer-profile]")) {
+    applyPrinterProfileIMac();
+    return;
+  }
+
+  if (
+    event.target.closest("[data-close-label-settings]")
+    || event.target.matches("[data-label-settings-modal]")
+  ) {
+    const modal = document.querySelector("[data-label-settings-modal]");
+    if (modal) modal.hidden = true;
     return;
   }
 
@@ -736,6 +763,11 @@ document.addEventListener("submit", (event) => {
 
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
+    const labelSettings = document.querySelector("[data-label-settings-modal]");
+    if (labelSettings && !labelSettings.hidden) {
+      labelSettings.hidden = true;
+      document.querySelector("[data-open-label-settings]")?.focus();
+    }
     closeProductPicker();
     closeOrderProductPicker();
     closeCustomerModal();
@@ -1218,11 +1250,45 @@ function labelControl(selector, fallback) {
 }
 
 function applyLabelPreset(preset) {
-  const sizes = { "40x30": [40, 30], "50x30": [50, 30], "60x40": [60, 40], "80x50": [80, 50] };
+  const sizes = { "30x20": [30, 20], "40x30": [40, 30], "50x30": [50, 30], "60x40": [60, 40], "80x50": [80, 50] };
   if (!sizes[preset]) return;
   const [width, height] = sizes[preset];
   document.querySelector("[data-label-width]").value = width;
   document.querySelector("[data-label-height]").value = height;
+}
+
+function applyPrinterProfile4B2054A() {
+  applyLabelPrinterProfile("4barcode", "ใช้ค่ามาตรฐาน 4B-2054A แล้ว");
+}
+
+function applyPrinterProfileIMac() {
+  applyLabelPrinterProfile("imac", "ใช้ preset iMac แล้ว · ใน macOS เลือก Paper Size “TK 30x20” และ Scale 100%");
+}
+
+function applyLabelPrinterProfile(printerProfile, statusMessage) {
+  const designer = document.querySelector("[data-label-designer]");
+  if (!designer) return;
+  const values = [
+    ["[data-label-preset]", "30x20"],
+    ["[data-label-width]", "30"],
+    ["[data-label-height]", "20"],
+    ["[data-label-padding]", "2"],
+    ["[data-label-gap]", "0"],
+    ["[data-label-columns]", "1"],
+  ];
+  for (const [selector, value] of values) {
+    const input = designer.querySelector(selector);
+    if (input) input.value = value;
+  }
+  const showName = designer.querySelector("[data-label-show-name]");
+  const showSn = designer.querySelector("[data-label-show-sn]");
+  const profile = designer.querySelector("[data-label-printer-profile]");
+  if (showName) showName.checked = true;
+  if (showSn) showSn.checked = true;
+  if (profile) profile.value = printerProfile;
+  saveLabelSettings();
+  const status = designer.querySelector("[data-label-profile-status]");
+  if (status) status.textContent = statusMessage;
 }
 
 function saveLabelSettings() {
@@ -1236,32 +1302,32 @@ function saveLabelSettings() {
     gap: designer.querySelector("[data-label-gap]")?.value,
     columns: designer.querySelector("[data-label-columns]")?.value,
     showName: designer.querySelector("[data-label-show-name]")?.checked,
-    showSku: designer.querySelector("[data-label-show-sku]")?.checked,
     showSn: designer.querySelector("[data-label-show-sn]")?.checked,
+    printerProfile: designer.querySelector("[data-label-printer-profile]")?.value,
   };
-  window.localStorage.setItem("phoneShopLabelSettings", JSON.stringify(settings));
+  window.localStorage.setItem("phoneShopLabelSettingsV3", JSON.stringify(settings));
 }
 
 function loadLabelSettings() {
   const designer = document.querySelector("[data-label-designer]");
   if (!designer) return;
   try {
-    const settings = JSON.parse(window.localStorage.getItem("phoneShopLabelSettings") || "null");
+    const settings = JSON.parse(window.localStorage.getItem("phoneShopLabelSettingsV3") || "null");
     if (!settings) return;
     const fields = [
       ["[data-label-preset]", settings.preset], ["[data-label-width]", settings.width],
       ["[data-label-height]", settings.height], ["[data-label-padding]", settings.padding],
       ["[data-label-gap]", settings.gap], ["[data-label-columns]", settings.columns],
+      ["[data-label-printer-profile]", settings.printerProfile],
     ];
     for (const [selector, value] of fields) {
       const input = designer.querySelector(selector);
       if (input && value !== undefined) input.value = value;
     }
     designer.querySelector("[data-label-show-name]").checked = settings.showName !== false;
-    designer.querySelector("[data-label-show-sku]").checked = settings.showSku !== false;
     designer.querySelector("[data-label-show-sn]").checked = settings.showSn !== false;
   } catch {
-    window.localStorage.removeItem("phoneShopLabelSettings");
+    window.localStorage.removeItem("phoneShopLabelSettingsV3");
   }
 }
 
@@ -1284,10 +1350,188 @@ function selectSerialLabels(mode) {
   updateSelectedLabelCount();
 }
 
-function printSelectedSerialLabels() {
+async function rasterizeSerialBarcodes(labels) {
+  await Promise.all([...labels].map(async (label) => {
+    const barcode = label.querySelector("svg.serial-barcode");
+    if (!barcode || barcode.dataset.rasterized) return;
+    const xml = new XMLSerializer().serializeToString(barcode);
+    const source = URL.createObjectURL(new Blob([xml], { type: "image/svg+xml" }));
+    try {
+      const image = new Image();
+      await new Promise((resolve, reject) => {
+        image.onload = resolve;
+        image.onerror = reject;
+        image.src = source;
+      });
+      const canvas = document.createElement("canvas");
+      canvas.width = 900;
+      canvas.height = 180;
+      const context = canvas.getContext("2d");
+      context.fillStyle = "#fff";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const raster = document.createElement("img");
+      raster.className = "serial-barcode";
+      raster.alt = barcode.getAttribute("aria-label") || "บาร์โค้ด";
+      raster.dataset.rasterized = "1";
+      raster.src = canvas.toDataURL("image/png");
+      barcode.replaceWith(raster);
+    } finally {
+      URL.revokeObjectURL(source);
+    }
+  }));
+}
+
+async function rasterizeFullSerialLabel(label, { showName, showSn }) {
+  const barcodeSource = label.querySelector(".serial-barcode")?.getAttribute("src") || "";
+  const productName = label.querySelector(".label-product-name")?.textContent?.trim() || "";
+  const serialCode = label.querySelector(".label-serial-code")?.textContent?.trim() || "";
+  const barcode = new Image();
+  await new Promise((resolve, reject) => {
+    barcode.onload = resolve;
+    barcode.onerror = reject;
+    barcode.src = barcodeSource;
+  });
+
+  const canvas = document.createElement("canvas");
+  canvas.width = 1200;
+  canvas.height = 800;
+  const context = canvas.getContext("2d");
+  context.imageSmoothingEnabled = false;
+  context.fillStyle = "#fff";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  // The 4BARCODE 4B-2054A shifts the physical print origin left by about
+  // 1.8 mm on 30x20 mm stock. iMac uses macOS custom paper positioning,
+  // so it must retain the centred PDF without that printer-specific offset.
+  const printerProfile = document.querySelector("[data-label-printer-profile]")?.value || "4barcode";
+  const isImac = printerProfile === "imac";
+  const horizontalCalibration = printerProfile === "4barcode" ? 72 : 0;
+  const contentCenterX = canvas.width / 2 + horizontalCalibration;
+  const contentWidth = isImac ? 1180 : 1080;
+  const barcodeWidth = isImac ? 1200 : 1000;
+  const barcodeHeight = isImac ? (showName ? 270 : 330) : 390;
+  const nameOffset = isImac ? (showName ? 120 : 70) : (showName ? 138 : 90);
+  const nameCenterY = isImac ? 70 : 64;
+  const serialCenterY = isImac ? 465 : 682;
+  const nameFontSize = isImac ? 80 : 68;
+  const serialFontSize = isImac ? 88 : 76;
+  // The rotated iMac raster maps its 800px feed axis to the 30mm PDF axis.
+  // Keep the proven v13 artwork shifted down by 2mm (1mm above v15).
+  const imacVerticalOffset = isImac ? 53 : 0;
+  if (showName) {
+    context.fillStyle = "#000";
+    context.font = `700 ${nameFontSize}px Arial, sans-serif`;
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillText(productName, contentCenterX, nameCenterY + imacVerticalOffset, contentWidth);
+  }
+  context.drawImage(barcode, contentCenterX - barcodeWidth / 2, nameOffset + imacVerticalOffset, barcodeWidth, barcodeHeight);
+  if (showSn) {
+    context.fillStyle = "#000";
+    context.font = `700 ${serialFontSize}px Consolas, monospace`;
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillText(serialCode, contentCenterX, serialCenterY + imacVerticalOffset, contentWidth);
+  }
+
+  // Thermal printers produce sharper output from a true black/white image.
+  // Remove anti-aliased gray pixels after drawing the complete label.
+  const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
+  for (let index = 0; index < imageData.data.length; index += 4) {
+    const luminance = (
+      imageData.data[index]
+      + imageData.data[index + 1]
+      + imageData.data[index + 2]
+    ) / 3;
+    const tone = luminance < 205 ? 0 : 255;
+    imageData.data[index] = tone;
+    imageData.data[index + 1] = tone;
+    imageData.data[index + 2] = tone;
+    imageData.data[index + 3] = 255;
+  }
+  context.putImageData(imageData, 0, 0);
+  return canvas.toDataURL("image/png");
+}
+
+async function buildSerialLabelPdf(labels, { width, height, gap, columns, showName, showSn }) {
+  const selectedLabels = [...labels].filter((label) => !label.classList.contains("print-excluded"));
+  const pageWidth = columns * width + (columns - 1) * gap;
+  const labelImages = await Promise.all(selectedLabels.map((label) => rasterizeFullSerialLabel(label, { showName, showSn })));
+  const pdfDocument = await window.PDFLib.PDFDocument.create();
+  const mmToPoints = (millimeters) => millimeters * 72 / 25.4;
+  const pageWidthPoints = mmToPoints(pageWidth);
+  const pageHeightPoints = mmToPoints(height);
+  for (const imageData of labelImages) {
+    const embeddedImage = await pdfDocument.embedPng(imageData);
+    const page = pdfDocument.addPage([pageWidthPoints, pageHeightPoints]);
+    // The raster already has the physical 30x20 landscape orientation. Draw
+    // it directly so macOS receives a true 20mm page advance with no second
+    // rotation that would turn the feed length into 30mm.
+    page.drawImage(embeddedImage, {
+      x: 0,
+      y: 0,
+      width: pageWidthPoints,
+      height: pageHeightPoints,
+    });
+  }
+  return pdfDocument.save();
+}
+
+async function printImacSerialLabels(printWindow, labels, { width, height, showName, showSn }) {
+  const selectedLabels = [...labels].filter((label) => !label.classList.contains("print-excluded"));
+  const labelImages = await Promise.all(
+    selectedLabels.map((label) => rasterizeFullSerialLabel(label, { showName, showSn })),
+  );
+  const imageMarkup = labelImages
+    .map((imageData, index) => `<div class="label"><img src="${imageData}" alt="ฉลาก ${index + 1}"></div>`)
+    .join("");
+  printWindow.document.open();
+  printWindow.document.write(`<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <title>พิมพ์ฉลาก ${width}×${height} มม.</title>
+  <style>
+    @page { size: ${width}mm ${height}mm; margin: 0; }
+    html, body { width: ${width}mm; margin: 0; padding: 0; background: #fff; }
+    .label {
+      box-sizing: border-box;
+      width: ${width}mm;
+      height: ${height}mm;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      break-after: page;
+      page-break-after: always;
+    }
+    .label:last-child { break-after: auto; page-break-after: auto; }
+    .label img { display: block; width: 100%; height: 100%; margin: 0; }
+  </style>
+</head>
+<body>${imageMarkup}</body>
+</html>`);
+  printWindow.document.close();
+  await Promise.all([...printWindow.document.images].map((image) => (
+    image.complete ? Promise.resolve() : new Promise((resolve, reject) => {
+      image.addEventListener("load", resolve, { once: true });
+      image.addEventListener("error", reject, { once: true });
+    })
+  )));
+  printWindow.focus();
+  printWindow.print();
+}
+
+async function printSelectedSerialLabels() {
   const selected = selectedSerialCodes();
   if (!selected.size) {
     window.alert("\u0e01\u0e23\u0e38\u0e13\u0e32\u0e40\u0e25\u0e37\u0e2d\u0e01 SN \u0e17\u0e35\u0e48\u0e15\u0e49\u0e2d\u0e07\u0e01\u0e32\u0e23\u0e1e\u0e34\u0e21\u0e1e\u0e4c\u0e2d\u0e22\u0e48\u0e32\u0e07\u0e19\u0e49\u0e2d\u0e22 1 \u0e23\u0e32\u0e22\u0e01\u0e32\u0e23");
+    return;
+  }
+
+  // Open synchronously so Chrome allows the exact-size PDF preview.
+  const printWindow = window.open("", "_blank", "popup=yes,width=900,height=700");
+  if (!printWindow) {
+    window.alert("เบราว์เซอร์บล็อกหน้าต่างพิมพ์ กรุณาอนุญาตป๊อปอัปสำหรับเว็บไซต์นี้ แล้วลองอีกครั้ง");
     return;
   }
 
@@ -1296,30 +1540,31 @@ function printSelectedSerialLabels() {
   const padding = Math.min(10, Math.max(0, labelControl("[data-label-padding]", 2)));
   const gap = Math.min(10, Math.max(0, labelControl("[data-label-gap]", 0)));
   const columns = Math.min(5, Math.max(1, Math.trunc(labelControl("[data-label-columns]", 1))));
-  const root = document.documentElement;
-  root.style.setProperty("--label-width", `${width}mm`);
-  root.style.setProperty("--label-height", `${height}mm`);
-  root.style.setProperty("--label-padding", `${padding}mm`);
-  root.style.setProperty("--label-gap", `${gap}mm`);
-  root.style.setProperty("--label-columns", columns);
-
-  for (const label of document.querySelectorAll("[data-serial-label]")) {
+  const labels = document.querySelectorAll("[data-serial-label]");
+  const showName = Boolean(document.querySelector("[data-label-show-name]")?.checked);
+  const showSn = Boolean(document.querySelector("[data-label-show-sn]")?.checked);
+  for (const label of labels) {
     label.classList.toggle("print-excluded", !selected.has(label.dataset.serialLabel));
-    label.querySelector(".label-product-name")?.classList.toggle("label-hidden", !document.querySelector("[data-label-show-name]")?.checked);
-    label.querySelector(".label-product-sku")?.classList.toggle("label-hidden", !document.querySelector("[data-label-show-sku]")?.checked);
-    label.querySelector(".label-serial-code")?.classList.toggle("label-hidden", !document.querySelector("[data-label-show-sn]")?.checked);
+    label.querySelector(".label-product-name")?.classList.toggle("label-hidden", !showName);
+    label.querySelector(".label-serial-code")?.classList.toggle("label-hidden", !showSn);
   }
 
-  let printPageStyle = document.querySelector("[data-label-page-style]");
-  if (!printPageStyle) {
-    printPageStyle = document.createElement("style");
-    printPageStyle.dataset.labelPageStyle = "1";
-    document.head.append(printPageStyle);
+  await rasterizeSerialBarcodes(labels);
+  try {
+    const printerProfile = document.querySelector("[data-label-printer-profile]")?.value || "4barcode";
+    if (printerProfile === "imac") {
+      await printImacSerialLabels(printWindow, labels, { width, height, showName, showSn });
+      return;
+    }
+    const pdfBytes = await buildSerialLabelPdf(labels, { width, height, gap, columns, showName, showSn });
+    const pdfUrl = URL.createObjectURL(new Blob([pdfBytes], { type: "application/pdf" }));
+    printWindow.location.replace(pdfUrl);
+    window.setTimeout(() => URL.revokeObjectURL(pdfUrl), 60000);
+  } catch (error) {
+    printWindow.close();
+    console.error(error);
+    window.alert("ไม่สามารถสร้างไฟล์ฉลากสำหรับพิมพ์ได้ กรุณาลองอีกครั้ง");
   }
-  const pageWidth = columns * width + (columns - 1) * gap;
-  printPageStyle.textContent = `@media print { @page { size: ${pageWidth}mm ${height}mm; margin: 0; } }`;
-  document.body.classList.add("label-printing");
-  window.print();
 }
 
 window.addEventListener("afterprint", () => {

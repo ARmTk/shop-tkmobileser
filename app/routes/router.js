@@ -1,6 +1,7 @@
 import path from "node:path";
 import { readFile } from "node:fs/promises";
 import * as shared from "../core/shared.js";
+import { macos4B2054ATk30x20InstallerZip } from "../core/macos-label-setup.js";
 import { dashboard } from "../pages/dashboard.js";
 import { productsPage } from "../pages/products.js";
 import { phoneModelsPage } from "../pages/products.js";
@@ -10,6 +11,7 @@ import { productSerialsPage } from "../pages/products.js";
 import { generateProductSerialsFromStock } from "../pages/products.js";
 import { updateProduct } from "../pages/products.js";
 import { toggleProduct } from "../pages/products.js";
+import { deleteProduct } from "../pages/products.js";
 import { createCategory } from "../pages/products.js";
 import { createPhoneBrand } from "../pages/products.js";
 import { updatePhoneBrand } from "../pages/products.js";
@@ -34,6 +36,7 @@ import { updatePendingOrderItems } from "../pages/orders.js";
 import { updateFacebookContact } from "../pages/orders.js";
 import { saveFacebookDisplayName } from "../pages/orders.js";
 import { markTrackingSent } from "../pages/orders.js";
+import { updateTrackingNumber } from "../pages/orders.js";
 import { markInvoiceSent } from "../pages/orders.js";
 import { markOrderPaid } from "../pages/orders.js";
 import { cancelOrder } from "../pages/orders.js";
@@ -42,6 +45,7 @@ import { exportKexBatch } from "../pages/orders.js";
 import { exportKexEasyShip } from "../pages/orders.js";
 import { escposCutTest } from "../pages/orders.js";
 import { updateShippingStatus } from "../pages/orders.js";
+import { processOrderReturn } from "../pages/orders.js";
 import { reportsPage } from "../pages/reports.js";
 import { settingsPage } from "../pages/settings.js";
 import { testResetPage } from "../pages/settings.js";
@@ -67,6 +71,19 @@ export function createRoute() {
       notFound(res);
     }
     return;
+  }
+  if (url.pathname === "/vendor/pdf-lib.min.js") {
+    try {
+      const file = path.join(__dirname, "..", "..", "node_modules", "pdf-lib", "dist", "pdf-lib.min.js");
+      const data = await readFile(file);
+      res.writeHead(200, {
+        "Content-Type": "application/javascript; charset=utf-8",
+        "Cache-Control": "public, max-age=31536000, immutable",
+      });
+      return res.end(data);
+    } catch {
+      return notFound(res);
+    }
   }
   if (url.pathname.startsWith("/public/")) {
     const file = path.join(__dirname, "..", url.pathname);
@@ -141,6 +158,34 @@ export function createRoute() {
     return;
   }
 
+  if (url.pathname === "/downloads/TK-30x20-4B-2054A-iMac.zip" && req.method === "GET") {
+    res.writeHead(200, {
+      "Content-Type": "application/zip",
+      "Content-Disposition": 'attachment; filename="TK-30x20-4B-2054A-iMac.zip"',
+      "Cache-Control": "no-store",
+    });
+    res.end(macos4B2054ATk30x20InstallerZip());
+    return;
+  }
+
+  if (url.pathname === "/downloads/phone-shop-facebook-assistant-v1.0.25.zip" && req.method === "GET") {
+    try {
+      const file = path.join(__dirname, "..", "public", "downloads", "phone-shop-facebook-assistant-v1.0.25.zip");
+      const data = await readFile(file);
+      res.writeHead(200, {
+        "Content-Type": "application/zip",
+        "Content-Disposition": 'attachment; filename="phone-shop-facebook-assistant-v1.0.25.zip"',
+        "Content-Length": data.length,
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+      });
+      res.end(data);
+    } catch {
+      notFound(res);
+    }
+    return;
+  }
+
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   if (url.pathname === "/" && req.method === "GET") return dashboard(req, res, session);
   if (url.pathname === "/products" && req.method === "GET") return productsPage(req, res, session);
@@ -151,12 +196,13 @@ export function createRoute() {
     if (req.method === "GET" && url.pathname.endsWith("/serials")) return productSerialsPage(req, res, session, id);
     if (req.method === "POST" && url.pathname.endsWith("/serials/generate")) return generateProductSerialsFromStock(req, res, id);
   }
-  const productMatch = url.pathname.match(/^\/products\/(\d+)(?:\/(edit|toggle))?$/);
+  const productMatch = url.pathname.match(/^\/products\/(\d+)(?:\/(edit|toggle|delete))?$/);
   if (productMatch) {
     const [, id, action] = productMatch;
     if (req.method === "GET" && action === "edit") return editProductPage(req, res, session, id);
     if (req.method === "POST" && !action) return updateProduct(req, res, id);
     if (req.method === "POST" && action === "toggle") return toggleProduct(res, id);
+    if (req.method === "POST" && action === "delete") return deleteProduct(req, res, id);
   }
   if (url.pathname === "/categories" && req.method === "POST") return createCategory(req, res);
   if (url.pathname === "/phone-models" && req.method === "GET") return phoneModelsPage(req, res, session);
@@ -202,6 +248,11 @@ export function createRoute() {
   if (url.pathname.startsWith("/orders/") && url.pathname.endsWith("/serials") && req.method === "POST") {
     return attachSerialToOrder(req, res, decodeURIComponent(url.pathname.split("/")[2]));
   }
+  if (url.pathname.startsWith("/orders/") && url.pathname.endsWith("/returns") && req.method === "POST") {
+    const orderNo = decodeURIComponent(url.pathname.split("/")[2]);
+    const result = await processOrderReturn(req, session, orderNo);
+    return redirect(res, `/orders/${encodeURIComponent(orderNo)}${result ? `?return_result=${result}` : ""}`);
+  }
   if (url.pathname.startsWith("/orders/") && url.pathname.endsWith("/pack-item") && req.method === "POST") {
     const orderNo = decodeURIComponent(url.pathname.split("/")[2]);
     await confirmPackedItem(req, orderNo);
@@ -237,6 +288,11 @@ export function createRoute() {
     const orderNo = decodeURIComponent(url.pathname.split("/")[2]);
     await markTrackingSent(orderNo, session);
     return redirect(res, url.searchParams.get("return") === "orders" ? "/orders" : `/orders/${orderNo}`);
+  }
+  if (url.pathname.startsWith("/orders/") && url.pathname.endsWith("/tracking") && req.method === "POST") {
+    const orderNo = decodeURIComponent(url.pathname.split("/")[2]);
+    await updateTrackingNumber(req, session, orderNo);
+    return redirect(res, `/orders/${orderNo}`);
   }
   if (url.pathname.startsWith("/orders/") && url.pathname.endsWith("/invoice-sent") && req.method === "POST") {
     const orderNo = decodeURIComponent(url.pathname.split("/")[2]);

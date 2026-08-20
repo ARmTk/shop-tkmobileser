@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
 import QRCode from "qrcode";
 import ExcelJS from "exceljs";
+import bwipjs from "bwip-js";
 import {
   lineDiscountAmount as calculateLineDiscount,
   shippingQuoteForPostalCode as calculateShippingQuote,
@@ -70,8 +71,8 @@ export const remoteAreaPostalCodes = new Set([
   "95110", "95130", "95150", "95160", "95170", "96110", "96120", "96130", "96140", "96150", "96160", "96190", "96210", "96220",
 ]);
 
-export function shippingQuoteForPostalCode(value) {
-  return calculateShippingQuote(value, remoteAreaPostalCodes);
+export function shippingQuoteForPostalCode(value, settings = {}, packagePreset = "") {
+  return calculateShippingQuote(value, remoteAreaPostalCodes, settings, packagePreset);
 }
 
 export const deviceGroups = [
@@ -289,23 +290,20 @@ export const code39Patterns = {
 };
 
 export function code39Svg(value) {
-  const clean = String(value || "").toUpperCase().replace(/[^0-9A-Z. $/+%-]/g, "-");
-  const encoded = `*${clean}*`;
-  const narrow = 2;
-  const wide = 5;
-  const gap = 2;
-  let x = 0;
-  const bars = [];
-  for (const character of encoded) {
-    const pattern = code39Patterns[character] || code39Patterns["-"];
-    for (let index = 0; index < pattern.length; index += 1) {
-      const width = pattern[index] === "w" ? wide : narrow;
-      if (index % 2 === 0) bars.push(`<rect x="${x}" y="0" width="${width}" height="42"/>`);
-      x += width;
-    }
-    x += gap;
-  }
-  return `<svg class="serial-barcode" viewBox="0 0 ${x} 42" preserveAspectRatio="none" role="img" aria-label="บาร์โค้ด ${escapeHtml(clean)}"><g fill="#000">${bars.join("")}</g></svg>`;
+  const clean = String(value || "").toUpperCase().replace(/[^\x20-\x7E]/g, "-");
+  const svg = bwipjs.toSVG({
+    bcid: "code128",
+    text: clean,
+    scale: 1,
+    height: 10,
+    includetext: false,
+    paddingwidth: 0,
+    paddingheight: 0,
+  });
+  return svg.replace(
+    "<svg ",
+    `<svg class="serial-barcode" data-barcode-format="code128" preserveAspectRatio="none" role="img" aria-label="บาร์โค้ด ${escapeHtml(clean)}" `,
+  );
 }
 
 export function lineDiscountAmount(gross, type, value) {
@@ -410,27 +408,32 @@ export async function nextProductSku({ categoryName, brand, model, partType }) {
   return `${prefix}-${Date.now().toString(36).toUpperCase()}`;
 }
 
-export async function nextSerialStart(client, sku) {
+export function shortSerialCode(productId, sequence) {
+  const safeProductId = Math.max(1, Math.trunc(Number(productId || 0)));
+  const safeSequence = Math.max(1, Math.trunc(Number(sequence || 0)));
+  return `P${safeProductId}-${String(safeSequence).padStart(6, "0")}`;
+}
+
+export async function nextSerialStart(client, productId) {
   const result = await client.query(
     `select serial_code
      from product_serials
-     where serial_code like $1
-     order by serial_code desc
-     limit 1`,
-    [`${sku}-%`],
+     where product_id = $1`,
+    [productId],
   );
-  const last = result.rows[0]?.serial_code || "";
-  const match = last.match(/-(\d+)$/);
-  return match ? Number(match[1]) + 1 : 1;
+  return result.rows.reduce((maximum, row) => {
+    const match = String(row.serial_code || "").match(/(\d+)$/);
+    return match ? Math.max(maximum, Number(match[1])) : maximum;
+  }, 0) + 1;
 }
 
 export async function createProductSerials(client, { productId, sku, quantity, note }) {
   const count = Math.max(0, Math.trunc(Number(quantity || 0)));
   if (!count) return [];
-  const start = await nextSerialStart(client, sku);
+  const start = await nextSerialStart(client, productId);
   const serials = [];
   for (let index = 0; index < count; index += 1) {
-    const serialCode = `${sku}-${String(start + index).padStart(6, "0")}`;
+    const serialCode = shortSerialCode(productId, start + index);
     await client.query(
       `insert into product_serials (product_id, serial_code, status, note)
        values ($1,$2,'available',$3)
@@ -816,6 +819,17 @@ export async function initDb() {
       unique (order_id, serial_code)
     );
 
+    create table if not exists order_returns (
+      id serial primary key,
+      order_id integer not null references orders(id) on delete cascade,
+      product_id integer not null references products(id),
+      product_serial_id integer references product_serials(id),
+      action text not null,
+      note text,
+      created_by integer references users(id),
+      created_at timestamptz not null default now()
+    );
+
     create table if not exists payments (
       id serial primary key,
       order_id integer references orders(id),
@@ -985,9 +999,10 @@ export function receiptMessageForOrder(order, settings, template = defaultReceip
 export function trackingNoticeSection(order, facebookChatUrl, messageTemplate) {
   const message = trackingMessageForOrder(order, messageTemplate);
   const encodedMessage = encodeURIComponent(message);
-  const needsNotice = order.status === "shipped" && order.tracking_no && order.tracking_sent_no !== order.tracking_no;
+  const needsNotice = ["shipped", "delivered"].includes(order.status) && order.tracking_no;
+  const alreadySent = order.tracking_sent_no === order.tracking_no;
   if (needsNotice) {
-    return `<section class="panel invoice-resend-alert tracking-notice-top"><div><span class="tag warn">รอส่งเลขพัสดุ</span><h2>${escapeHtml(carrierLabel(order.shipping_provider))} · ${escapeHtml(order.tracking_no)}</h2></div><div class="actions">${facebookChatUrl ? `<button type="button" data-facebook-tracking-draft data-chat-url="${escapeHtml(facebookChatUrl)}" data-message-encoded data-message="${escapeHtml(encodedMessage)}">เปิด Messenger และวางข้อความ</button>` : `<button type="button" class="secondary" data-copy-message="${escapeHtml(message)}">คัดลอกข้อความจัดส่ง</button>`}<form method="post" action="/orders/${encodeURIComponent(order.order_no)}/tracking-sent" onsubmit="return confirm('ยืนยันว่าได้ส่งเลขพัสดุให้ลูกค้าแล้ว?');"><button type="submit">ส่งและบันทึก</button></form></div>${facebookChatUrl ? `<p class="muted" data-facebook-tracking-status>1) เปิด Messenger และกดส่งข้อความ  2) กลับมากด “ส่งและบันทึก”</p>` : ""}</section>`;
+    return `<section class="panel invoice-resend-alert tracking-notice-top"><div><span class="tag ${alreadySent ? "ok" : "warn"}">${alreadySent ? "แจ้งเลขแล้ว · ส่งซ้ำได้" : "รอส่งเลขพัสดุ"}</span><h2>${escapeHtml(carrierLabel(order.shipping_provider))} · ${escapeHtml(order.tracking_no)}</h2></div><div class="actions">${facebookChatUrl ? `<button type="button" data-facebook-tracking-draft data-chat-url="${escapeHtml(facebookChatUrl)}" data-message-encoded data-message="${escapeHtml(encodedMessage)}">ส่งเลขพัสดุทาง Messenger</button>` : `<button type="button" class="secondary" data-copy-message="${escapeHtml(message)}">คัดลอกข้อความจัดส่ง</button>`}<form method="post" action="/orders/${encodeURIComponent(order.order_no)}/tracking-sent" onsubmit="return confirm('ยืนยันว่าได้ส่งเลขพัสดุให้ลูกค้าแล้ว?');"><button type="submit">${alreadySent ? "ส่งซ้ำและบันทึก" : "ส่งและบันทึก"}</button></form></div>${facebookChatUrl ? `<p class="muted" data-facebook-tracking-status>1) เปิด Messenger และกดส่งข้อความ  2) กลับมากดปุ่มบันทึก</p>` : ""}</section>`;
   }
   return order.tracking_sent_at && order.tracking_sent_no === order.tracking_no
     ? `<section class="panel invoice-sent-ok"><span class="tag ok">แจ้งเลขพัสดุแล้ว</span> ${escapeHtml(order.tracking_sent_no)} · ${new Date(order.tracking_sent_at).toLocaleString("th-TH")}</section>`
@@ -1169,6 +1184,10 @@ export async function getSettings() {
     receipt_message_template: defaultReceiptMessageTemplate,
     tracking_message_template: defaultTrackingMessageTemplate,
   };
+  for (const [key] of packagePresets) {
+    defaults[`shipping_rate_${key}_standard`] = "50";
+    defaults[`shipping_rate_${key}_remote`] = "110";
+  }
   const result = await pool.query("select key, value from settings");
   for (const row of result.rows) {
     defaults[row.key] = row.value;
@@ -1178,6 +1197,7 @@ export async function getSettings() {
 
 export async function saveSettings(data) {
   const keys = ["shop_name", "shop_phone", "promptpay_id", "bank_name", "bank_account_no", "bank_account_name", "sender_name", "sender_phone", "sender_address", "sender_subdistrict", "sender_district", "sender_province", "sender_postal_code", "receipt_message_template", "tracking_message_template"];
+  keys.push(...packagePresets.flatMap(([key]) => [`shipping_rate_${key}_standard`, `shipping_rate_${key}_remote`]));
   for (const key of keys) {
     if (!(key in data)) continue;
     await pool.query(

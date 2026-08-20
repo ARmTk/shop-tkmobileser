@@ -27,6 +27,22 @@ npm test
 ครอบคลุมการรับข้อความไทย, multipart, request limits, การคำนวณออเดอร์ และ
 ESC/POS TIS-620
 
+CI จะต้องผ่านทั้ง `npm run check` และ `npm test` ก่อนนำขึ้น Production โดยไฟล์
+`test/critical-feature-parity.test.js` ทำหน้าที่เป็นสัญญาป้องกัน route, หน้าจอ และ
+ไฟล์ดาวน์โหลดที่สำคัญไม่ให้หายระหว่าง refactor
+
+## การนำขึ้น Production
+
+สร้าง image จาก commit ที่ต้องการนำขึ้นเท่านั้น และส่ง revision เข้า image label:
+
+```sh
+docker build --build-arg APP_REVISION=$(git rev-parse HEAD) -t phone-shop-app:$(git rev-parse HEAD) .
+```
+
+ตั้ง `APP_REVISION` ใน `.env` ให้ตรงกับ commit แล้วใช้
+`deploy/docker-compose.production.yml` การย้อนกลับทำได้โดยเปลี่ยนค่านี้กลับเป็น
+image tag ก่อนหน้า หลังจากสำรองฐานข้อมูล ไฟล์ runtime และ compose ทุกครั้ง
+
 ## เครื่องพิมพ์ ESC/POS ภาษาไทย
 
 ไฟล์ `.escpos` เลือก Thai character code table ด้วยคำสั่ง `ESC t` และ encode

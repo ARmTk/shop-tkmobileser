@@ -1,6 +1,10 @@
 import * as shared from "../core/shared.js";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import ExcelJS from "exceljs";
 import QRCode from "qrcode";
 const { __dirname, port, appName, sessionSecret, databaseUrl, uploadDir, pool, money, packagePresets, weightPresets, remoteAreaPostalCodes, shippingQuoteForPostalCode, deviceGroups, productCategories, sparePartTypes, accessoryTypes, productUnits, groupForDeviceType, appleCatalog, escapeHtml, toNumber, safeFacebookUrl, stripShippingAddressFromNote, code39Patterns, code39Svg, lineDiscountAmount, tlv, crc16Ccitt, promptPayTarget, promptPayPayload, skuSegment, nextProductSku, nextSerialStart, createProductSerials, warrantyDaysFromText, serialStatusLabel, parseCookies, sign, makeSession, readSession, hashPassword, verifyPassword, body, bodyMulti, asArray, formData, saveProductImage, redirect, nav, page, loginPage, initDb, table, statusTag, orderStatusTag, channelLabel, carrierLabel, defaultTrackingMessageTemplate, defaultReceiptMessageTemplate, trackingMessageForOrder, receiptMessageForOrder, trackingNoticeSection, trackingUrl, productForm, savePosCustomer, getSettings, saveSettings, normalizeShippingAddress, formatThaiPhone, parseKexShipment, normalizeKexLocation, shortFacebookUrl, formatKexAddress, escposText, escposLine, escposPayload, kexAddress, kexRecipientName, kexRecipientPhone, kexCodAmount, normalizedHeader, normalizeRecipientMatch, parseKexRecipientInfo, recipientAddressScore, findKexOrderByRecipient, recalculatePendingOrder, nextOrderNo, notFound } = shared;
+const kexTemplatePath = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "scripts", "KEXImportTemplate.xlsx");
 
 async function ordersPage(req, res, session) {
   const url = new URL(req.url, `http://${req.headers.host}`);
@@ -12,7 +16,9 @@ async function ordersPage(req, res, session) {
   const readyKex = allOrders.rows.filter((o) => o.status === "ready_to_ship" && o.shipping_provider === "kerry" && Number(o.package_weight) > 0);
   const processingKex = allOrders.rows.filter((o) => o.status === "kex_processing" && o.shipping_provider === "kerry");
   const exportableKex = [...readyKex, ...processingKex];
-  const trackingNoticeOrders = orders.rows.filter((o) => o.status === "shipped" && o.tracking_no && o.tracking_sent_no !== o.tracking_no && safeFacebookUrl(o.facebook_chat_url));
+  const reprintableKex = allOrders.rows.filter((o) => o.status === "shipped" && o.shipping_provider === "kerry" && Number(o.package_weight) > 0).slice(0, 30);
+  const kexExportItem = (order, { reprint = false } = {}) => `<label class="kex-export-item"><input type="checkbox" value="${escapeHtml(order.order_no)}" ${reprint ? "data-kex-reprint-order" : "data-kex-export-order"} ${reprint ? "" : "checked"}><span><strong>${escapeHtml(order.order_no)}</strong><small>${escapeHtml(order.customer_name || "-")} · ${statusTag(order.status, order.payment_status)}</small></span><span>${money.format(order.total)}</span></label>`;
+  const trackingNoticeOrders = orders.rows.filter((o) => ["shipped", "delivered"].includes(o.status) && o.tracking_no && o.tracking_sent_no !== o.tracking_no && safeFacebookUrl(o.facebook_chat_url));
   const trackingModalTemplate = (order) => {
     const chatUrl = safeFacebookUrl(order.facebook_chat_url);
     const message = trackingMessageForOrder(order, settings.tracking_message_template);
@@ -27,7 +33,7 @@ async function ordersPage(req, res, session) {
       session,
       content: `
       <section class="panel kex-batch-panel">
-        <div class="actions" style="justify-content:space-between"><div><h2>ส่งออกและรับเลขพัสดุ KEX</h2><p class="muted">พร้อม Export ${readyKex.length} ออเดอร์${processingKex.length ? ` · กำลังจัด รอนำเข้า Excel ${processingKex.length} ออเดอร์` : ""}</p></div>${exportableKex.length ? `<button type="button" data-kex-export>เลือกและดาวน์โหลดไฟล์ KEX</button>` : ""}</div>
+        <div class="actions" style="justify-content:space-between"><div><h2>ส่งออกและรับเลขพัสดุ KEX</h2><p class="muted">พร้อม Export ${readyKex.length} ออเดอร์${processingKex.length ? ` · กำลังจัด รอนำเข้า Excel ${processingKex.length} ออเดอร์` : ""}</p></div><button type="button" data-kex-export>เลือกและดาวน์โหลดไฟล์ KEX</button></div>
         ${imported || importErrors ? `<p class="${importErrors ? "error" : "success"}">นำเข้าเลขพัสดุสำเร็จ ${imported} ออเดอร์${importErrors ? ` · จับคู่ไม่ได้ ${importErrors} รายการ` : ""}</p>` : ""}
         <form method="post" action="/shipping/kex-import" class="form-grid" data-kex-import-form>
           <div class="span-2"><label>ไฟล์ผลลัพธ์จาก KEX</label><input type="file" accept=".xlsx" data-kex-import-file required><input type="hidden" name="file_base64" data-kex-import-base64></div>
@@ -35,7 +41,7 @@ async function ordersPage(req, res, session) {
         </form>
         ${processingKex.length ? `<p class="kex-processing-note">กำลังจัดส่ง ${processingKex.length} ออเดอร์ · รอไฟล์ Excel จาก KEX เพื่อรับเลขพัสดุ</p>` : ""}
         <p class="muted">ระบบจับคู่ Ref #1 กับเลขออเดอร์ แล้วบันทึก tracking และเปลี่ยนเป็น “จัดส่งแล้ว” อัตโนมัติ</p>
-        ${exportableKex.length ? `<template data-kex-export-template><div class="modal-window kex-export-modal" role="dialog" aria-modal="true" aria-labelledby="kex-export-title"><div class="modal-head"><div><span class="tag warn">KEX EXPORT</span><h2 id="kex-export-title">เลือกออเดอร์สำหรับดาวน์โหลด</h2><p class="muted">รายการพร้อมจัดส่งจะเปลี่ยนเป็น “กำลังจัด” หลังเริ่มดาวน์โหลด ส่วนรายการกำลังจัดเลือกเพื่อดาวน์โหลดซ้ำได้</p></div><button type="button" class="secondary" data-close-kex-export>ปิด</button></div><div class="kex-export-list">${exportableKex.map((o) => `<label class="kex-export-item"><input type="checkbox" value="${escapeHtml(o.order_no)}" data-kex-export-order checked><span><strong>${escapeHtml(o.order_no)}</strong><small>${escapeHtml(o.customer_name || "-")} · ${statusTag(o.status, o.payment_status)}</small></span><span>${money.format(o.total)}</span></label>`).join("")}</div><div class="actions"><button type="button" data-kex-download>ดาวน์โหลดไฟล์ KEX</button><button type="button" class="secondary" data-close-kex-export>ยกเลิก</button></div><p class="muted" data-kex-export-status></p></div></template>` : ""}
+        <template data-kex-export-template><div class="modal-window kex-export-modal" role="dialog" aria-modal="true" aria-labelledby="kex-export-title"><div class="modal-head"><div><span class="tag warn">KEX EXPORT</span><h2 id="kex-export-title">เลือกออเดอร์สำหรับดาวน์โหลด</h2><p class="muted">รายการพร้อมจัดส่งจะเปลี่ยนเป็น “กำลังจัด” หลังเริ่มดาวน์โหลด ส่วนรายการกำลังจัดเลือกเพื่อดาวน์โหลดซ้ำได้</p></div><button type="button" class="secondary" data-close-kex-export>ปิด</button></div><div class="kex-export-body">${exportableKex.length ? `<section class="kex-export-section"><h3>รายการที่รอส่งออก</h3><div class="kex-export-list">${exportableKex.map((order) => kexExportItem(order)).join("")}</div></section>` : `<p class="muted">ไม่มีรายการที่รอส่งออกในขณะนี้</p>`}${reprintableKex.length ? `<section class="kex-export-section"><h3>ดาวน์โหลดซ้ำหลังปิดงาน</h3><p class="muted">ใช้เมื่อบันทึกไฟล์ผิดหรือไฟล์หายเท่านั้น การดาวน์โหลดซ้ำไม่เปลี่ยนสถานะออเดอร์และไม่สร้างพัสดุใหม่</p><div class="kex-export-list">${reprintableKex.map((order) => kexExportItem(order, { reprint: true })).join("")}</div></section>` : ""}</div><div class="actions"><button type="button" data-kex-download>ดาวน์โหลดไฟล์ KEX</button><button type="button" class="secondary" data-close-kex-export>ยกเลิก</button></div><p class="muted" data-kex-export-status></p></div></template>
       </section>
       <section class="panel">
         <div class="actions" style="justify-content: space-between;">
@@ -53,7 +59,7 @@ async function ordersPage(req, res, session) {
             o.payment_status,
             money.format(o.total),
             new Date(o.created_at).toLocaleString("th-TH"),
-            o.status === "shipped" && o.tracking_no && o.tracking_sent_no !== o.tracking_no
+            ["shipped", "delivered"].includes(o.status) && o.tracking_no && o.tracking_sent_no !== o.tracking_no
               ? `<button type="button" data-tracking-notice-order="${escapeHtml(o.order_no)}">ส่งเลขพัสดุ</button>`
               : "-",
           ]),
@@ -198,6 +204,15 @@ async function orderDetail(req, res, session, orderNo) {
      order by ois.id`,
     [o.id],
   );
+  const returnHistory = await pool.query(
+    `select r.*, p.sku, p.name, ps.serial_code
+     from order_returns r
+     join products p on p.id = r.product_id
+     left join product_serials ps on ps.id = r.product_serial_id
+     where r.order_id = $1
+     order by r.created_at desc`,
+    [o.id],
+  );
   const serialsByItem = new Map();
   for (const serial of itemSerials.rows) {
     const list = serialsByItem.get(Number(serial.order_item_id)) || [];
@@ -211,6 +226,11 @@ async function orderDetail(req, res, session, orderNo) {
     mismatch: "SN นี้ไม่ตรงกับสินค้าในออเดอร์ หรือจำนวน SN ครบแล้ว",
     not_packing: "เริ่มแพ็คสินค้าก่อนสแกน SN",
   }[serialError] || "";
+  const returnResultText = {
+    exchange: "รับสินค้าเปลี่ยนกลับเข้าสต๊อกแล้ว",
+    claim: "บันทึกรับสินค้าเพื่อเคลมแล้ว",
+    invalid: "ไม่สามารถดำเนินการกับสินค้ารายการนี้ได้",
+  }[url.searchParams.get("return_result")] || "";
   const packingError = url.searchParams.get("packing_error") === "incomplete";
   const hasIncompleteSerials = items.rows.some((item) => {
     const scanned = serialsByItem.get(Number(item.id)) || [];
@@ -229,14 +249,15 @@ async function orderDetail(req, res, session, orderNo) {
     location: o.shipping_kex_location || parsedKexShipment.location,
     postalCode: o.shipping_kex_postal_code || parsedKexShipment.postalCode,
   };
-  const shippingQuote = shippingQuoteForPostalCode(kexShipment.postalCode);
+  const selectedPackagePreset = packagePresets.find(([, , type, width, length, height]) => o.package_type === type && Number(o.package_width) === width && Number(o.package_length) === length && Number(o.package_height) === height)?.[0] || "";
+  const shippingQuote = shippingQuoteForPostalCode(kexShipment.postalCode, settings, selectedPackagePreset);
   const shortChatUrl = shortFacebookUrl(facebookOpenUrl);
   const invoiceMessage = receiptMessageForOrder(o, settings, settings.receipt_message_template);
-  const needsTrackingNotice = o.status === "shipped" && o.tracking_no && o.tracking_sent_no !== o.tracking_no;
+  const needsTrackingNotice = ["shipped", "delivered"].includes(o.status) && o.tracking_no && o.tracking_sent_no !== o.tracking_no;
   const trackingNotice = trackingNoticeSection(o, facebookOpenUrl, settings.tracking_message_template);
-  const needsShippingAddressBeforeInvoice = o.channel === "online" && o.online_channel === "facebook" && (!kexShipment.recipient || !kexShipment.address || !kexShipment.postalCode || Number(o.shipping_fee) <= 0);
+  const needsShippingAddressBeforeInvoice = o.channel === "online" && o.online_channel === "facebook" && (!kexShipment.recipient || !kexShipment.address || !kexShipment.postalCode || !selectedPackagePreset || Number(o.shipping_fee) <= 0);
   const invoiceResendSection = needsInvoiceResend && needsShippingAddressBeforeInvoice
-    ? `<section class="panel invoice-resend-alert"><div><span class="tag warn">รอข้อมูลจัดส่ง</span><h2>ขอที่อยู่จัดส่งก่อนส่งใบแจ้งยอด</h2><p>กรอกชื่อผู้รับ ที่อยู่ และรหัสไปรษณีย์ แล้วกดบันทึกข้อมูล KEX ด้านบน ระบบจะตรวจพื้นที่และบวกค่าจัดส่งเข้าบิลก่อนเปิดปุ่มส่งบิลให้ลูกค้า</p></div></section>`
+    ? `<section class="panel invoice-resend-alert"><div><span class="tag warn">รอข้อมูลจัดส่ง</span><h2>ขอที่อยู่จัดส่งก่อนส่งใบแจ้งยอด</h2><p>กรอกชื่อผู้รับ ที่อยู่ รหัสไปรษณีย์ และขนาดกล่อง แล้วกดบันทึกข้อมูล KEX ด้านบน ระบบจะตรวจพื้นที่และบวกค่าจัดส่งเข้าบิลก่อนเปิดปุ่มส่งบิลให้ลูกค้า</p></div></section>`
     : needsInvoiceResend ? `<section class="panel invoice-resend-alert"><div><span class="tag warn">ต้องส่งยอดใหม่</span><h2>ใบแจ้งยอดแก้ไขครั้งที่ ${o.invoice_revision}</h2><p>ยอดที่ลูกค้าต้องโอนล่าสุด <strong>${money.format(o.total)}</strong></p></div><div class="actions invoice-action-steps"><a class="button invoice-step-print" href="/orders/${encodeURIComponent(o.order_no)}/receipt?print=1" target="_blank">พิมพ์ใบแจ้งยอดใหม่</a>${facebookOpenUrl ? `<button type="button" class="invoice-step-send" data-facebook-draft data-mobile-save data-chat-url="${escapeHtml(facebookOpenUrl)}" data-receipt-url="/orders/${encodeURIComponent(o.order_no)}/receipt?image=1" data-save-image-url="/orders/${encodeURIComponent(o.order_no)}/receipt?save_image=1" data-message="${escapeHtml(invoiceMessage)}"><span class="desktop-label">ส่งใบเสร็จทาง Facebook Messenger</span><span class="mobile-label">บันทึกใบเสร็จเป็นภาพ</span></button>` : `<button type="button" class="secondary" data-copy-message="${escapeHtml(invoiceMessage)}">คัดลอกข้อความยอดโอน</button>`}<form method="post" action="/orders/${encodeURIComponent(o.order_no)}/invoice-sent"><button class="invoice-step-complete" type="submit">บันทึกว่าส่งให้ลูกค้าแล้ว</button></form></div><p class="muted" data-facebook-draft-status><span class="desktop-label">ตรวจสอบใบแจ้งยอดและข้อความก่อนบันทึกว่าส่งให้ลูกค้าแล้ว</span><span class="mobile-label">ระบบจะบันทึกใบเสร็จเป็นไฟล์ PNG เพื่อเลือกส่งจากแกลเลอรี</span></p></section>` : o.status === "pending_payment" && o.invoice_sent_at ? `<section class="panel invoice-sent-ok"><span class="tag ok">ส่งยอดล่าสุดแล้ว</span> Revision ${o.invoice_sent_revision} · ${new Date(o.invoice_sent_at).toLocaleString("th-TH")}</section>` : "";
   res.end(
     page({
@@ -249,7 +270,7 @@ async function orderDetail(req, res, session, orderNo) {
           <div><label>ช่องทาง</label><strong>${escapeHtml(channelLabel(o))}</strong></div>
           <div><label>ลูกค้า</label><strong data-order-customer-name>${escapeHtml(o.customer_name || "-")}</strong></div>
           <div><label>สถานะ</label>${statusTag(o.status, o.payment_status)}</div>
-          <div><label>ค่าจัดส่ง</label><strong>${Number(o.shipping_fee) > 0 ? (o.shipping_zone === "remote" ? `${money.format(50)} + พื้นที่ห่างไกล ${money.format(Math.max(0, Number(o.shipping_fee) - 50))}` : money.format(o.shipping_fee)) : "รอคำนวณ"}</strong></div>
+          <div><label>ค่าจัดส่ง</label><strong>${Number(o.shipping_fee) > 0 ? money.format(o.shipping_fee) : "รอคำนวณ"}</strong></div>
           <div><label>ยอดรวม</label><strong>${money.format(o.total)}</strong></div>
         </div>
         ${orderDisplayNote ? `<p class="muted">${escapeHtml(orderDisplayNote)}</p>` : ""}
@@ -268,13 +289,12 @@ async function orderDetail(req, res, session, orderNo) {
           <a class="button secondary" href="/orders">กลับรายการออเดอร์</a>
         </div>
       </section>
-      ${trackingNotice}
       ${o.channel === "online" && o.online_channel === "facebook" ? `<section class="panel facebook-contact-card">
         <div class="facebook-contact-head"><div><span class="facebook-contact-eyebrow">FACEBOOK MESSENGER</span><h2>ติดต่อลูกค้าทาง Facebook</h2><span class="muted">เปิดห้องสนทนาและดึงชื่อ Facebook มาใช้ในใบเสร็จ</span></div>${facebookOpenUrl ? `<button type="button" class="facebook-chat-button" data-facebook-open-chat data-order-no="${escapeHtml(o.order_no)}" data-chat-url="${escapeHtml(facebookOpenUrl)}">เปิดแชตและดึงชื่อลูกค้า</button>` : `<span class="tag warn">ยังไม่มีลิงก์แชต</span>`}</div>
         <form method="post" action="/orders/${encodeURIComponent(o.order_no)}/facebook-contact" class="facebook-contact-form">
           <details class="chat-url-details" ${facebookOpenUrl ? "" : "open"}><summary><span>URL แชต Messenger</span><strong>${escapeHtml(shortChatUrl || "ยังไม่ได้ระบุ")}</strong></summary><input name="facebook_chat_url" type="url" required value="${escapeHtml(o.facebook_chat_url || "")}" placeholder="https://m.me/..."><span class="muted">กดเพื่อแก้ไขลิงก์แชต</span></details>
           <div class="shipping-raw-field"><label>ข้อความที่อยู่จากลูกค้า</label><textarea name="shipping_address_raw" data-shipping-raw rows="6" placeholder="วางข้อความที่ลูกค้าส่งมาได้ทั้งก้อน">${escapeHtml(shippingRaw)}</textarea><span class="muted">เมื่อวางหรือแก้ไขข้อความ ระบบจะแยกข้อมูล KEX ด้านล่างทันที</span></div>
-          <section class="kex-address-preview"><div><span class="facebook-contact-eyebrow">KEX READY</span><h3>ตรวจสอบและแก้ไขข้อมูลสำหรับ KEX</h3><p class="muted">ระบบแยกจากข้อความลูกค้าให้ทันที แก้เฉพาะช่องที่คลาดเคลื่อน แล้วบันทึกได้ทันที</p></div><div class="kex-fields"><div><label>ชื่อ *</label><input name="shipping_kex_recipient" data-kex-recipient required value="${escapeHtml(kexShipment.recipient || "")}" placeholder="ชื่อผู้รับ"></div><div><label>เบอร์โทรศัพท์ *</label><input name="shipping_kex_phone" data-kex-phone required inputmode="tel" value="${escapeHtml(kexShipment.phone || "")}" placeholder="0812345678"></div><div class="span-2"><label>ที่อยู่ *</label><input name="shipping_kex_address" data-kex-address required value="${escapeHtml(kexShipment.address || "")}" placeholder="บ้านเลขที่ หมู่ ซอย ถนน"></div><div class="span-2"><label>แขวง/เขต/จังหวัด/รหัสไปรษณีย์ *</label><input name="shipping_kex_location" data-kex-location required value="${escapeHtml(kexShipment.location || "")}" placeholder="ตำบล, อำเภอ, จังหวัด, รหัสไปรษณีย์"></div></div><p class="shipping-quote ${shippingQuote.postalCode ? "" : "muted"}"><strong>ค่าจัดส่งในบิล:</strong> ${shippingQuote.postalCode ? (shippingQuote.isRemote ? `ค่าจัดส่ง ${money.format(50)} + พื้นที่ห่างไกล ${money.format(60)} = ${money.format(shippingQuote.fee)}` : `ค่าจัดส่ง ${money.format(shippingQuote.fee)}`) : "รอรหัสไปรษณีย์เพื่อคำนวณ"}</p></section>
+          <section class="kex-address-preview"><div><span class="facebook-contact-eyebrow">KEX READY</span><h3>ตรวจสอบและแก้ไขข้อมูลสำหรับ KEX</h3><p class="muted">ระบบแยกจากข้อความลูกค้าให้ทันที แก้เฉพาะช่องที่คลาดเคลื่อน แล้วบันทึกได้ทันที</p></div><div class="kex-fields"><div><label>ชื่อ *</label><input name="shipping_kex_recipient" data-kex-recipient required value="${escapeHtml(kexShipment.recipient || "")}" placeholder="ชื่อผู้รับ"></div><div><label>เบอร์โทรศัพท์ *</label><input name="shipping_kex_phone" data-kex-phone required inputmode="tel" value="${escapeHtml(kexShipment.phone || "")}" placeholder="0812345678"></div><div class="span-2"><label>ที่อยู่ *</label><input name="shipping_kex_address" data-kex-address required value="${escapeHtml(kexShipment.address || "")}" placeholder="บ้านเลขที่ หมู่ ซอย ถนน"></div><div class="span-2"><label>แขวง/เขต/จังหวัด/รหัสไปรษณีย์ *</label><input name="shipping_kex_location" data-kex-location required value="${escapeHtml(kexShipment.location || "")}" placeholder="ตำบล, อำเภอ, จังหวัด, รหัสไปรษณีย์"></div><div class="span-2"><label>ขนาดกล่องหรือซอง *</label><select name="package_preset" required><option value="">เลือกขนาดมาตรฐาน</option>${packagePresets.map(([key, label]) => `<option value="${key}" ${selectedPackagePreset === key ? "selected" : ""}>${escapeHtml(label)}</option>`).join("")}</select></div></div><p class="shipping-quote ${shippingQuote.postalCode && selectedPackagePreset ? "" : "muted"}"><strong>ค่าจัดส่งในบิล:</strong> ${shippingQuote.postalCode && selectedPackagePreset ? `${escapeHtml(shippingQuote.label)} · ${money.format(shippingQuote.fee)}` : "เลือกรหัสไปรษณีย์และขนาดกล่องเพื่อคำนวณ"}</p></section>
           <div class="facebook-contact-actions"><button type="submit">บันทึกและอัปเดตข้อมูล KEX</button></div>
         </form>
       </section>` : ""}
@@ -293,10 +313,12 @@ async function orderDetail(req, res, session, orderNo) {
           <div><label>น้ำหนักมาตรฐาน</label><select name="package_weight" required><option value="">เลือกน้ำหนัก</option>${weightPresets.map((weight) => `<option value="${weight}" ${Number(o.package_weight) === weight ? "selected" : ""}>ไม่เกิน ${weight < 1 ? `${weight * 1000} กรัม` : `${weight} กก.`}</option>`).join("")}</select></div>
           <div><label>&nbsp;</label><button>บันทึกข้อมูลการจัดส่ง</button></div>
         </form>
-        ${Number(o.package_weight) > 0 ? o.shipping_provider === "kerry" ? `<p class="success">ข้อมูลกล่องพร้อมแล้ว ไปหน้าออเดอร์เพื่อ Export KEX รวมทุกพัสดุ</p><a class="button" href="/orders">ไปหน้า Export KEX</a>` : `<p class="success">บันทึกข้อมูลสำหรับ ${escapeHtml(carrierLabel(o.shipping_provider))} แล้ว</p>` : `<p class="muted">เลือกบริษัท ขนาด และน้ำหนักมาตรฐานก่อนดำเนินการ</p>`}` : ""}
-        ${o.status === "kex_processing" ? `<p class="kex-processing-note">ส่งออกข้อมูลไป KEX แล้ว · สถานะกำลังจัด รอนำเข้าไฟล์ Excel พร้อมเลขพัสดุ</p><a class="button" href="/orders">ไปนำเข้า Excel จาก KEX</a>` : ""}
+        ${Number(o.package_weight) > 0 ? o.shipping_provider === "kerry" ? `<p class="success">ข้อมูลกล่องพร้อมแล้ว เลือก Export KEX หรือกรอกเลขพัสดุเองได้</p><div class="actions"><a class="button" href="/orders">ไปหน้า Export KEX</a></div><form method="post" action="/orders/${o.order_no}/shipping-status" class="form-grid kex-manual-tracking ready-to-ship-manual-tracking"><input type="hidden" name="status" value="shipped"><input type="hidden" name="shipping_provider" value="kerry"><div class="span-2"><label>เลขพัสดุ (กรณีไม่ได้ Export KEX)</label><input name="tracking_no" required autocomplete="off" placeholder="พิมพ์เลขพัสดุ"></div><div><label>&nbsp;</label><button type="submit">บันทึกเลขพัสดุ</button></div></form>` : `<p class="success">บันทึกข้อมูลสำหรับ ${escapeHtml(carrierLabel(o.shipping_provider))} แล้ว</p><form method="post" action="/orders/${o.order_no}/shipping-status" class="form-grid manual-tracking"><input type="hidden" name="status" value="shipped"><input type="hidden" name="shipping_provider" value="${escapeHtml(o.shipping_provider)}"><div class="span-2"><label>เลขพัสดุ ${escapeHtml(carrierLabel(o.shipping_provider))}</label><input name="tracking_no" required autocomplete="off" placeholder="พิมพ์เลขพัสดุ"></div><div><label>&nbsp;</label><button type="submit">บันทึกเลขพัสดุ</button></div></form>` : `<p class="muted">เลือกบริษัท ขนาด และน้ำหนักมาตรฐานก่อนดำเนินการ</p>`}` : ""}
+        ${o.status === "kex_processing" ? `<p class="kex-processing-note">ส่งออกข้อมูลไป KEX แล้ว · นำเข้าไฟล์ Excel หรือกรอกเลขพัสดุเองได้</p><div class="actions"><a class="button" href="/orders">ไปนำเข้า Excel จาก KEX</a></div><form method="post" action="/orders/${o.order_no}/shipping-status" class="form-grid kex-manual-tracking"><input type="hidden" name="status" value="shipped"><input type="hidden" name="shipping_provider" value="kerry"><div class="span-2"><label>เลขพัสดุ KEX</label><input name="tracking_no" required autocomplete="off" placeholder="พิมพ์เลขพัสดุ KEX"></div><div><label>&nbsp;</label><button type="submit">บันทึกเลขพัสดุ</button></div></form>` : ""}
         ${o.status === "shipped" ? `<div class="shipping-card"><strong>${escapeHtml(o.shipping_provider || "ขนส่ง")}</strong><span>${escapeHtml(o.tracking_no || "-")}</span>${o.tracking_url ? `<a href="${escapeHtml(o.tracking_url)}" target="_blank" rel="noopener">ติดตามพัสดุ</a>` : ""}</div><form method="post" action="/orders/${o.order_no}/shipping-status"><input type="hidden" name="status" value="delivered"><button>ยืนยันส่งสำเร็จ</button></form>` : ""}
-        ${o.status === "delivered" ? `<p class="success">ส่งสินค้าเรียบร้อยแล้ว ${o.tracking_no ? `เลขพัสดุ ${escapeHtml(o.tracking_no)}` : ""}</p>` : ""}
+        ${["shipped", "delivered"].includes(o.status) ? `<form method="post" action="/orders/${o.order_no}/tracking" class="form-grid manual-tracking"><div class="span-2"><label>แก้ไขเลขพัสดุ</label><input name="tracking_no" required value="${escapeHtml(o.tracking_no || "")}"></div><div><label>&nbsp;</label><button type="submit">บันทึกเลขพัสดุ</button></div></form>` : ""}
+        ${o.status === "delivered" ? `<p class="success">ส่งสินค้าเรียบร้อยแล้ว</p>` : ""}
+        ${trackingNotice}
         ${shippingEvents.rows.length ? `<div class="shipping-history"><h3>ประวัติ</h3>${shippingEvents.rows.map((e) => `<p>${statusTag(e.status, "paid")} <span class="muted">${new Date(e.created_at).toLocaleString("th-TH")}${e.note ? ` · ${escapeHtml(e.note)}` : ""}</span></p>`).join("")}</div>` : ""}
       </section>` : ""}
       <section class="panel">
@@ -325,8 +347,20 @@ async function orderDetail(req, res, session, orderNo) {
           }),
           true,
         )}
-        ${orders.rows.length ? "" : `<p class="muted">ไม่มีออเดอร์ในสถานะนี้</p>`}
       </section>
+      ${o.payment_status === "paid" && itemSerials.rows.length ? `
+      <section class="panel">
+        <h2>เปลี่ยน / เคลมสินค้า</h2>
+        <p class="muted">เลือก SN ที่ลูกค้านำกลับมา: การเปลี่ยนสินค้าจะคืนตัวเดิมเข้าสต๊อก ส่วนเคลมจะเปลี่ยนสถานะเป็น “เคลม” โดยไม่เพิ่มสต๊อก</p>
+        ${returnResultText ? `<p class="success">${returnResultText}</p>` : ""}
+        <form method="post" action="/orders/${encodeURIComponent(o.order_no)}/returns" class="form-grid">
+          <div class="span-2"><label>สินค้า / SN ที่รับกลับ *</label><select name="product_serial_id" required><option value="">เลือกสินค้า</option>${itemSerials.rows.filter((s) => s.status === "sold").map((s) => `<option value="${s.product_serial_id}">${escapeHtml(s.serial_code)}</option>`).join("")}</select></div>
+          <div><label>ดำเนินการ *</label><select name="action" required><option value="exchange">เปลี่ยนสินค้า — คืนเข้าสต๊อก</option><option value="claim">รับเพื่อเคลม</option></select></div>
+          <div><label>หมายเหตุ</label><input name="note" placeholder="เช่น อาการเสีย / รายละเอียดสินค้าทดแทน"></div>
+          <div class="span-2 actions"><button type="submit">บันทึกรายการ</button></div>
+        </form>
+        ${returnHistory.rows.length ? `<div class="shipping-history"><h3>ประวัติเปลี่ยน / เคลม</h3>${returnHistory.rows.map((r) => `<p><span class="tag ${r.action === "claim" ? "warn" : "ok"}">${r.action === "claim" ? "เคลม" : "เปลี่ยนสินค้า"}</span> ${escapeHtml(r.name)} · ${escapeHtml(r.serial_code || "-")} <span class="muted">${new Date(r.created_at).toLocaleString("th-TH")}${r.note ? ` · ${escapeHtml(r.note)}` : ""}</span></p>`).join("")}</div>` : ""}
+      </section>` : ""}
       ${editable ? `
       <section class="panel">
         <div class="pos-actions">
@@ -367,7 +401,7 @@ async function orderDetail(req, res, session, orderNo) {
       ${o.status === "packing" ? `<section class="panel packing-checklist">
         <h2>ตรวจสินค้าเข้ากล่อง</h2><p class="muted">สแกน SN ของสินค้าที่คุมรายชิ้น และยืนยันสินค้าที่ไม่คุม SN ให้ครบก่อนปิดกล่อง</p>
         <div class="packing-items">${items.rows.map((i) => { const serials = serialsByItem.get(Number(i.id)) || []; const checked = i.track_serial ? serials.length : Number(i.packed_quantity || 0); const complete = checked >= Number(i.quantity); return `<div class="packing-item ${complete ? "complete" : ""}"><div><strong>${escapeHtml(i.name)}</strong><span>${escapeHtml(i.sku)}</span></div><span class="tag ${complete ? "ok" : "warn"}">${checked}/${i.quantity} ชิ้น</span>${!i.track_serial && !complete ? `<form method="post" action="/orders/${encodeURIComponent(o.order_no)}/pack-item"><input type="hidden" name="item_id" value="${i.id}"><button>ยืนยันหยิบครบ ${i.quantity} ชิ้น</button></form>` : ""}</div>`; }).join("")}</div>
-        ${hasIncompleteSerials ? `<h3>สแกน SN รายชิ้น</h3>${serialErrorText ? `<p class="error">${escapeHtml(serialErrorText)}</p>` : ""}<form method="post" action="/orders/${encodeURIComponent(o.order_no)}/serials" class="form-grid"><div class="span-2"><label>ยิง/กรอก SN</label><input name="serial_code" required autofocus placeholder="เช่น SP-APL-IP11-LCD-0001-000001"></div><div><label>&nbsp;</label><button type="submit">ผูก SN เข้าบิล</button></div></form>` : `<p class="success">สแกน SN ครบแล้ว · สินค้าที่เหลือไม่ต้องสแกน SN</p>`}
+        ${hasIncompleteSerials ? `<h3>สแกน SN รายชิ้น</h3>${serialErrorText ? `<p class="error">${escapeHtml(serialErrorText)}</p>` : ""}<form method="post" action="/orders/${encodeURIComponent(o.order_no)}/serials" class="form-grid"><div class="span-2"><label>ยิง/กรอก SN</label><input name="serial_code" required autofocus placeholder="เช่น P3006-000059"></div><div><label>&nbsp;</label><button type="submit">ผูก SN เข้าบิล</button></div></form>` : `<p class="success">สแกน SN ครบแล้ว · สินค้าที่เหลือไม่ต้องสแกน SN</p>`}
       </section>` : ""}`,
     }),
   );
@@ -556,7 +590,7 @@ async function receiptPage(req, res, session, orderNo) {
       <div class="totals">
         <div><span>รวมสินค้า</span><strong>${receiptMoney(o.subtotal)}</strong></div>
         <div><span>ส่วนลด</span><strong>${receiptMoney(o.discount)}</strong></div>
-        ${Number(o.shipping_fee) > 0 ? (o.shipping_zone === "remote" ? `<div><span>ค่าจัดส่ง</span><strong>${receiptMoney(50)}</strong></div><div><span>พื้นที่ห่างไกล</span><strong>${receiptMoney(Math.max(0, Number(o.shipping_fee) - 50))}</strong></div>` : `<div><span>ค่าจัดส่ง</span><strong>${receiptMoney(o.shipping_fee)}</strong></div>`) : ""}
+        ${Number(o.shipping_fee) > 0 ? `<div><span>ค่าจัดส่ง</span><strong>${receiptMoney(o.shipping_fee)}</strong></div>` : ""}
         <div><span>VAT</span><strong>${receiptMoney(o.vat_amount)}</strong></div>
         <div class="grand"><span>ยอดสุทธิ</span><strong>${receiptMoney(o.total)}</strong></div>
       </div>
@@ -737,6 +771,61 @@ async function attachSerialToOrder(req, res, orderNo) {
   }
 }
 
+async function processOrderReturn(req, session, orderNo) {
+  const data = await body(req);
+  const serialId = Number(data.product_serial_id);
+  const action = ["exchange", "claim"].includes(data.action) ? data.action : "";
+  if (!Number.isInteger(serialId) || serialId <= 0 || !action) return "invalid";
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    const order = await client.query("select id, payment_status from orders where order_no = $1 for update", [orderNo]);
+    if (!order.rows.length || order.rows[0].payment_status !== "paid") {
+      await client.query("rollback");
+      return "invalid";
+    }
+    const serial = await client.query(
+      `select ps.id, ps.product_id, ps.status, ois.id as assignment_id
+       from product_serials ps
+       join order_item_serials ois on ois.product_serial_id = ps.id
+       where ois.order_id = $1 and ps.id = $2
+       for update of ps, ois`,
+      [order.rows[0].id, serialId],
+    );
+    if (!serial.rows.length || serial.rows[0].status !== "sold") {
+      await client.query("rollback");
+      return "invalid";
+    }
+    const ps = serial.rows[0];
+    const note = String(data.note || "").trim() || null;
+    if (action === "exchange") {
+      await client.query("delete from order_item_serials where id = $1", [ps.assignment_id]);
+      await client.query(
+        "update product_serials set status = 'available', order_id = null, order_item_id = null, sold_at = null, warranty_expires_at = null, updated_at = now() where id = $1",
+        [ps.id],
+      );
+      await client.query("update products set stock_on_hand = stock_on_hand + 1, updated_at = now() where id = $1", [ps.product_id]);
+      await client.query(
+        "insert into stock_movements (product_id, movement_type, quantity, reference_type, reference_id, note, created_by) values ($1,'exchange_return',1,'order',$2,$3,$4)",
+        [ps.product_id, order.rows[0].id, note || `รับคืนจากออเดอร์ ${orderNo}`, session.id],
+      );
+    } else {
+      await client.query("update product_serials set status = 'claim', updated_at = now() where id = $1", [ps.id]);
+    }
+    await client.query(
+      "insert into order_returns (order_id, product_id, product_serial_id, action, note, created_by) values ($1,$2,$3,$4,$5,$6)",
+      [order.rows[0].id, ps.product_id, ps.id, action, note, session.id],
+    );
+    await client.query("commit");
+    return action;
+  } catch (error) {
+    await client.query("rollback");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 async function escposReceipt(req, res, session, orderNo) {
   const order = await pool.query("select * from orders where order_no = $1", [orderNo]);
   if (!order.rows.length) return notFound(res);
@@ -763,7 +852,7 @@ async function escposReceipt(req, res, session, orderNo) {
     "-".repeat(42),
     escposLine("Subtotal", money.format(o.subtotal)),
     escposLine("Discount", money.format(o.discount)),
-    ...(Number(o.shipping_fee) > 0 ? (o.shipping_zone === "remote" ? [escposLine("Shipping", money.format(50)), escposLine("Remote area", money.format(Math.max(0, Number(o.shipping_fee) - 50)))] : [escposLine("Shipping", money.format(o.shipping_fee))]) : []),
+    ...(Number(o.shipping_fee) > 0 ? [escposLine("Shipping", money.format(o.shipping_fee))] : []),
     escposLine("VAT", money.format(o.vat_amount)),
     escposLine("Total", money.format(o.total)),
     "-".repeat(42),
@@ -854,7 +943,9 @@ async function updateFacebookContact(req, orderNo) {
   const address = String(data.shipping_kex_address || detected.address || "").replace(/\s+/g, " ").trim() || null;
   const location = normalizeKexLocation(data.shipping_kex_location || detected.location);
   const postalCode = location.match(/\b\d{5}\b(?!.*\b\d{5}\b)/)?.[0] || detected.postalCode || null;
-  const shippingQuote = shippingQuoteForPostalCode(postalCode);
+  const preset = packagePresets.find(([key]) => key === data.package_preset);
+  const settings = await getSettings();
+  const shippingQuote = shippingQuoteForPostalCode(postalCode, settings, preset?.[0] || "");
   const kexAddress = [address, location].filter(Boolean).join(" ") || null;
   const chatUrl = safeFacebookUrl(data.facebook_chat_url);
   const existingCustomer = chatUrl
@@ -876,6 +967,13 @@ async function updateFacebookContact(req, orderNo) {
       ["ลูกค้า Facebook", phone, kexAddress, chatUrl, rawAddress || null, kexAddress, address, location || null, postalCode, recipient],
     );
     customerId = created.rows[0].id;
+  }
+  if (preset) {
+    const [, , packageType, packageWidth, packageLength, packageHeight] = preset;
+    await pool.query(
+      "update orders set package_type=$2, package_width=$3, package_length=$4, package_height=$5 where order_no=$1 and channel='online' and online_channel='facebook'",
+      [orderNo, packageType, packageWidth, packageLength, packageHeight],
+    );
   }
   await pool.query(
     `update orders set facebook_customer_url=null, facebook_chat_url=$2, shipping_address_raw=$3, shipping_address_kex=$4, shipping_address=$4,
@@ -907,9 +1005,21 @@ async function saveFacebookDisplayName(req, orderNo) {
 async function markTrackingSent(orderNo, session) {
   await pool.query(
     `update orders set tracking_sent_at=now(), tracking_sent_by=$2, tracking_sent_no=tracking_no
-     where order_no=$1 and status='shipped' and tracking_no is not null`,
+     where order_no=$1 and status = any(array['shipped','delivered']) and tracking_no is not null`,
     [orderNo, session.id],
   );
+}
+
+async function updateTrackingNumber(req, session, orderNo) {
+  const data = await body(req);
+  const trackingNo = String(data.tracking_no || "").trim();
+  if (!trackingNo) return;
+  const result = await pool.query("select * from orders where order_no=$1 and status = any(array['shipped','delivered'])", [orderNo]);
+  if (!result.rows.length) return;
+  const order = result.rows[0];
+  const trackingLink = await trackingUrl(order.shipping_provider, trackingNo);
+  await pool.query("update orders set tracking_no=$2, tracking_url=$3, tracking_sent_at=null, tracking_sent_by=null, tracking_sent_no=null where id=$1", [order.id, trackingNo, trackingLink || null]);
+  await pool.query("insert into order_shipping_events (order_id,status,note,created_by) values ($1,$2,$3,$4)", [order.id, order.status, "แก้ไขเลขพัสดุ " + trackingNo, session.id]);
 }
 
 async function markInvoiceSent(orderNo, session) {
@@ -1045,17 +1155,19 @@ async function importKexResults(req, session) {
 async function exportKexBatch(req, res) {
   const url = new URL(req.url, `http://${req.headers.host}`);
   const selectedOrderNos = url.searchParams.getAll("order").map((value) => String(value || "").trim()).filter(Boolean);
+  const allowReprint = url.searchParams.get("reprint") === "1";
+  const allowedExportStatuses = allowReprint ? ["ready_to_ship", "kex_processing", "shipped"] : ["ready_to_ship", "kex_processing"];
   const orders = await pool.query(
     `select o.*, c.address customer_address from orders o left join customers c on c.id=o.customer_id
      where o.status = any($1::text[]) and o.shipping_provider='kerry' and o.package_weight > 0
        and (cardinality($2::text[]) = 0 or o.order_no = any($2::text[]))
      order by o.created_at`,
-    [["ready_to_ship", "kex_processing"], selectedOrderNos],
+    [allowedExportStatuses, selectedOrderNos],
   );
   if (!orders.rows.length) return redirect(res, "/orders");
   const settings = await getSettings();
   const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.readFile(path.join(__dirname, "scripts", "KEXImportTemplate.xlsx"));
+  await workbook.xlsx.readFile(kexTemplatePath);
   const sheet = workbook.getWorksheet("Sheet1");
   let rowNo = 9;
   for (const o of orders.rows) {
@@ -1091,7 +1203,7 @@ async function exportKexEasyShip(res, orderNo) {
   const postalCode = o.shipping_kex_postal_code || address.match(/\b\d{5}\b(?!.*\b\d{5}\b)/)?.[0] || "";
   const productName = items.rows.map((i) => `${i.name} x${i.quantity}`).join(", ");
   const workbook = new ExcelJS.Workbook();
-  await workbook.xlsx.readFile(path.join(__dirname, "scripts", "KEXImportTemplate.xlsx"));
+  await workbook.xlsx.readFile(kexTemplatePath);
   const sheet = workbook.getWorksheet("Sheet1");
   const row = sheet.getRow(9);
   row.values = [1, kexRecipientName(o), kexRecipientPhone(o), address, postalCode, kexCodAmount(o), productName, Number(o.package_weight), Number(o.package_width || 0), Number(o.package_length || 0), Number(o.package_height || 0), o.package_type || "กล่อง", o.order_no, o.online_channel || "online", settings.sender_name || o.order_no];
@@ -1122,7 +1234,7 @@ async function updateShippingStatus(req, res, session, orderNo) {
   const order = await pool.query("select * from orders where order_no = $1", [orderNo]);
   if (!order.rows.length) return;
   const o = order.rows[0];
-  const allowed = { waiting_pack: "packing", packing: "ready_to_ship", ready_to_ship: "shipped", shipped: "delivered" };
+  const allowed = { waiting_pack: "packing", packing: "ready_to_ship", ready_to_ship: "shipped", kex_processing: "shipped", shipped: "delivered" };
   if (o.channel !== "online" || o.payment_status !== "paid" || allowed[o.status] !== data.status) return;
   if (data.status === "ready_to_ship") {
     const incomplete = await pool.query(`select oi.id from order_items oi left join (select order_item_id, count(*)::int serial_count from order_item_serials group by order_item_id) s on s.order_item_id = oi.id join products p on p.id = oi.product_id where oi.order_id = $1 and (case when p.track_serial then coalesce(s.serial_count,0) else oi.packed_quantity end) < oi.quantity limit 1`, [o.id]);
@@ -1148,4 +1260,4 @@ async function updateShippingStatus(req, res, session, orderNo) {
   await pool.query("insert into order_shipping_events (order_id, status, note, created_by) values ($1,$2,$3,$4)", [o.id, data.status, note, session.id]);
 }
 
-export { ordersPage, newOrderPage, createOrder, orderDetail, receiptPage, attachSerialToOrder, escposReceipt, confirmPackedItem, savePackageDetails, updatePendingOrderItems, updateFacebookContact, saveFacebookDisplayName, markTrackingSent, markInvoiceSent, markOrderPaid, cancelOrder, importKexResults, exportKexBatch, exportKexEasyShip, escposCutTest, updateShippingStatus };
+export { ordersPage, newOrderPage, createOrder, orderDetail, receiptPage, attachSerialToOrder, processOrderReturn, escposReceipt, confirmPackedItem, savePackageDetails, updatePendingOrderItems, updateFacebookContact, saveFacebookDisplayName, markTrackingSent, updateTrackingNumber, markInvoiceSent, markOrderPaid, cancelOrder, importKexResults, exportKexBatch, exportKexEasyShip, escposCutTest, updateShippingStatus };

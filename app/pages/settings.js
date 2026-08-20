@@ -3,6 +3,7 @@ const { __dirname, port, appName, sessionSecret, databaseUrl, uploadDir, pool, m
 
 async function settingsPage(req, res, session) {
   const settings = await getSettings();
+  const shippingRateRows = packagePresets.map(([key, label]) => `<div class="shipping-rate-row"><strong class="shipping-rate-package">${escapeHtml(label)}</strong><label><span class="mobile-rate-label">ปกติ</span><input aria-label="${escapeHtml(label)} พื้นที่ปกติ" name="shipping_rate_${key}_standard" type="number" min="0" step="1" value="${escapeHtml(settings[`shipping_rate_${key}_standard`])}" required><em>บาท</em></label><label><span class="mobile-rate-label">ห่างไกล</span><input aria-label="${escapeHtml(label)} พื้นที่ห่างไกล" name="shipping_rate_${key}_remote" type="number" min="0" step="1" value="${escapeHtml(settings[`shipping_rate_${key}_remote`])}" required><em>บาท</em></label></div>`).join("");
   res.end(
     page({
       title: "ตั้งค่า",
@@ -40,6 +41,33 @@ async function settingsPage(req, res, session) {
           <div><label>&nbsp;</label><button type="submit">บันทึกที่อยู่ผู้ส่ง</button></div>
         </form>
         <p class="muted">เก็บไว้เป็นข้อมูลผู้ส่งมาตรฐานสำหรับงานจัดส่ง KEX</p>
+      </section>
+      <section class="panel shipping-rates-panel">
+        <div class="shipping-rates-heading"><div><h2>ค่าจัดส่งตามขนาดกล่อง</h2><p class="muted">เลือกขนาดกล่องในออเดอร์ ระบบจะคิดค่าจัดส่งตามรหัสไปรษณีย์อัตโนมัติ</p></div><span class="tag ok">THB</span></div>
+        <form method="post" action="/settings/shop">
+          <div class="shipping-rate-table"><div class="shipping-rate-row shipping-rate-head"><span>ขนาดกล่อง/ซอง</span><span>ปกติ</span><span>ห่างไกล</span></div>${shippingRateRows}</div>
+          <div class="shipping-rate-actions"><span class="muted">แก้เฉพาะราคาที่ต้องการ แล้วกดบันทึก</span><button type="submit">บันทึกค่าจัดส่ง</button></div>
+        </form>
+      </section>
+      <section class="panel extension-install-panel" aria-labelledby="extension-install-title">
+        <div class="extension-install-head">
+          <div>
+            <span class="facebook-contact-eyebrow">CHROME EXTENSION</span>
+            <h2 id="extension-install-title">Phone Shop Facebook Assistant</h2>
+            <p class="muted">ช่วยดึงชื่อลูกค้าและเตรียมร่างข้อความหรือใบเสร็จใน Messenger โดยพนักงานยังเป็นผู้ตรวจและกดส่งเอง</p>
+          </div>
+          <span class="tag ok">เวอร์ชัน 1.0.25</span>
+        </div>
+        <div class="extension-install-actions">
+          <a class="button" href="/downloads/phone-shop-facebook-assistant-v1.0.25.zip" download>ดาวน์โหลด Extension (.zip)</a>
+          <button type="button" class="secondary" data-copy-message="chrome://extensions">คัดลอก chrome://extensions</button>
+        </div>
+        <ol class="extension-install-steps">
+          <li><strong>ดาวน์โหลดและแตกไฟล์ ZIP</strong><span>เก็บโฟลเดอร์ที่แตกแล้วไว้ในตำแหน่งถาวร ห้ามลบหลังติดตั้ง</span></li>
+          <li><strong>เปิดหน้าจัดการส่วนขยาย</strong><span>วาง <code>chrome://extensions</code> ในแถบที่อยู่ แล้วเปิด “โหมดนักพัฒนาซอฟต์แวร์”</span></li>
+          <li><strong>โหลดส่วนขยาย</strong><span>กด “โหลดส่วนขยายที่คลายแพ็กแล้ว” และเลือกโฟลเดอร์ที่แตกไว้</span></li>
+        </ol>
+        <p class="extension-install-note">หากปุ่มส่ง Messenger แจ้งว่าไม่พบ Extension ให้ตรวจว่าส่วนขยายเปิดใช้งานอยู่ แล้วรีเฟรชหน้าระบบหนึ่งครั้ง</p>
       </section>
       <section class="panel">
         <h2>ข้อความแจ้งใบเสร็จ</h2>

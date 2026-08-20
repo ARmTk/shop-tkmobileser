@@ -1,0 +1,37 @@
+services:
+  app:
+    image: phone-shop-app:${APP_REVISION:?APP_REVISION must be set to a Git commit}
+    build:
+      context: ..
+      args:
+        APP_REVISION: ${APP_REVISION}
+    restart: unless-stopped
+    env_file:
+      - /root/phone-shop/.env
+    environment:
+      PORT: 3000
+      APP_NAME: TK SHOP
+      DATABASE_URL: ${DATABASE_URL}
+      APP_SECRET: ${APP_SECRET}
+      UPLOAD_DIR: /data/uploads
+    volumes:
+      - /root/phone-shop/uploads:/data/uploads
+      - /root/phone-shop/backups:/data/backups
+    ports:
+      - "3000:3000"
+    networks:
+      - phone-shop-net
+      - phone-shop-chatbot-internal
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.phone-shop.rule=Host(`shop.tkmobileservice.com`) && !PathPrefix(`/api/v1/chatbot/`)
+      - traefik.http.routers.phone-shop.entrypoints=websecure
+      - traefik.http.routers.phone-shop.tls.certresolver=letsencrypt
+      - traefik.http.services.phone-shop.loadbalancer.server.port=3000
+
+networks:
+  phone-shop-net:
+    external: true
+  phone-shop-chatbot-internal:
+    external: true
+    name: phone-shop-chatbot-internal
