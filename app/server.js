@@ -15,8 +15,10 @@ await shared.initDb();
 http.createServer((req, res) => {
   route(req, res).catch((error) => {
     console.error(error);
-    res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
-    res.end("เกิดข้อผิดพลาดในระบบ");
+    if (res.headersSent) return res.destroy();
+    const statusCode = Number.isInteger(error.statusCode) ? error.statusCode : 500;
+    res.writeHead(statusCode, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end(statusCode === 413 ? "ข้อมูลที่ส่งมีขนาดใหญ่เกินกำหนด" : statusCode === 400 ? "ข้อมูลที่ส่งมาไม่ถูกต้อง" : "เกิดข้อผิดพลาดในระบบ");
   });
 }).listen(shared.port, () => {
   console.log(`${shared.appName} running on port ${shared.port}`);

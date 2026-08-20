@@ -1,10 +1,6 @@
 import * as shared from "../core/shared.js";
 const { __dirname, port, appName, sessionSecret, databaseUrl, uploadDir, pool, money, packagePresets, weightPresets, remoteAreaPostalCodes, shippingQuoteForPostalCode, deviceGroups, productCategories, sparePartTypes, accessoryTypes, productUnits, groupForDeviceType, appleCatalog, escapeHtml, toNumber, safeFacebookUrl, stripShippingAddressFromNote, code39Patterns, code39Svg, lineDiscountAmount, tlv, crc16Ccitt, promptPayTarget, promptPayPayload, skuSegment, nextProductSku, nextSerialStart, createProductSerials, warrantyDaysFromText, serialStatusLabel, parseCookies, sign, makeSession, readSession, hashPassword, verifyPassword, body, bodyMulti, asArray, formData, saveProductImage, redirect, nav, page, loginPage, initDb, table, statusTag, orderStatusTag, channelLabel, carrierLabel, defaultTrackingMessageTemplate, defaultReceiptMessageTemplate, trackingMessageForOrder, receiptMessageForOrder, trackingNoticeSection, trackingUrl, productForm, savePosCustomer, getSettings, saveSettings, normalizeShippingAddress, formatThaiPhone, parseKexShipment, normalizeKexLocation, shortFacebookUrl, formatKexAddress, escposText, escposLine, kexAddress, kexRecipientName, kexRecipientPhone, kexCodAmount, normalizedHeader, normalizeRecipientMatch, parseKexRecipientInfo, recipientAddressScore, findKexOrderByRecipient, recalculatePendingOrder, nextOrderNo, notFound } = shared;
 
-function serialBarcodeValue(serialId) {
-  return `Z${Number(serialId).toString(36).toUpperCase()}`;
-}
-
 async function productsPage(req, res, session) {
   const url = new URL(req.url, `http://${req.headers.host}`);
   const createOnly = url.searchParams.get("create") === "1";
@@ -352,8 +348,21 @@ async function createProduct(req, res, session) {
 }
 
 async function editProductPage(req, res, session, id) {
+  const url = new URL(req.url, `http://${req.headers.host}`);
+  const deleteError = url.searchParams.get("delete_error") || "";
   const [product, categories, brands, models] = await Promise.all([
-    pool.query("select * from products where id = $1", [id]),
+    pool.query(
+      `select p.*,
+         (select count(*)::int from order_items oi where oi.product_id = p.id) as order_item_count,
+         (select count(*)::int from order_returns r where r.product_id = p.id) as return_count,
+         (select count(*)::int
+            from order_item_serials ois
+            join product_serials ps on ps.id = ois.product_serial_id
+           where ps.product_id = p.id) as assigned_serial_count
+       from products p
+       where p.id = $1`,
+      [id],
+    ),
     pool.query(
       `select * from categories
        where name = any($1::text[])
@@ -370,6 +379,15 @@ async function editProductPage(req, res, session, id) {
   ]);
   if (!product.rows.length) return notFound(res);
   const p = product.rows[0];
+  const hasSalesHistory = Number(p.order_item_count) + Number(p.return_count) + Number(p.assigned_serial_count) > 0;
+  const deleteBlocked = hasSalesHistory || Number(p.stock_reserved) > 0;
+  const deleteErrorMessage = deleteError === "confirmation"
+    ? `กรุณาพิมพ์ SKU ${p.sku} ให้ตรงก่อนลบสินค้า`
+    : deleteError === "history"
+      ? "ลบถาวรไม่ได้ เพราะสินค้านี้มีประวัติออเดอร์ คืนสินค้า หรือ SN ที่ผูกกับการขาย กรุณาปิดใช้งานแทน"
+      : deleteError === "reserved"
+        ? "ลบถาวรไม่ได้ เพราะสินค้านี้มีสต๊อกที่ถูกจองอยู่ กรุณายกเลิกการจองก่อน"
+        : "";
   res.end(
     page({
       title: `แก้ไขสินค้า ${p.sku}`,
@@ -387,6 +405,18 @@ async function editProductPage(req, res, session, id) {
         </div>
         ${p.image_path ? `<p><img class="product-thumb large" src="${escapeHtml(p.image_path)}" alt="${escapeHtml(p.name)}"></p>` : ""}
         ${productForm({ action: `/products/${p.id}`, product: p, categories, brands, models, submitLabel: "บันทึกสินค้า" })}
+      </section>
+      <section class="panel product-delete-panel">
+        <h2>ลบสินค้า</h2>
+        ${deleteErrorMessage ? `<div class="notice warn">${escapeHtml(deleteErrorMessage)}</div>` : ""}
+        ${deleteBlocked
+          ? `<div class="notice warn">สินค้านี้ลบถาวรไม่ได้ เนื่องจากมี${hasSalesHistory ? "ประวัติการขาย/คืนสินค้า" : "สต๊อกที่ถูกจอง"} กรุณาใช้ “ปิดใช้งาน” เพื่อเก็บประวัติเดิมไว้</div>
+             <form method="post" action="/products/${p.id}/toggle"><button type="submit" class="danger">${p.is_active ? "ปิดใช้งานสินค้า" : "เปิดใช้งานสินค้า"}</button></form>`
+          : `<p class="muted">การลบจะนำสินค้า สต๊อกคงเหลือ ประวัติการปรับสต๊อก และ SN ที่ยังไม่ผูกกับการขายออกถาวร</p>
+             <form method="post" action="/products/${p.id}/delete" class="form-grid" data-delete-product-form>
+               <div class="span-2"><label>พิมพ์ SKU <strong>${escapeHtml(p.sku)}</strong> เพื่อยืนยัน</label><input name="confirmation" required autocomplete="off" placeholder="${escapeHtml(p.sku)}"></div>
+               <div class="span-2 actions"><button type="submit" class="danger">ลบสินค้าถาวร</button></div>
+             </form>`}
       </section>`,
     }),
   );
@@ -458,40 +488,94 @@ async function productSerialsPage(req, res, session, id) {
         </div>
       </section>
       <section class="panel no-print label-designer" data-label-designer>
-        <div class="actions" style="justify-content: space-between;">
+        <div class="actions label-designer-head">
           <div>
+            <span class="label-eyebrow">LABEL WORKSPACE</span>
             <h2>ตั้งค่าพิมพ์สติ๊กเกอร์</h2>
-            <p class="muted">รองรับ Easy Printer ES9920U และเครื่องพิมพ์สติ๊กเกอร์ผ่านหน้าพิมพ์ของเบราว์เซอร์</p>
+            <p class="muted">30 × 20 มม. แนวนอน · Code 128 · เลือก SN แล้วพิมพ์ได้ทันที</p>
           </div>
-          <button type="button" data-print-labels>พิมพ์ SN ที่เลือก</button>
-        </div>
-        <div class="label-controls">
-          <div><label>ขนาดกระดาษ</label><select data-label-preset><option value="30x20" selected>30 x 20 มม. แนวนอน (ฉลาก SN)</option><option value="40x30">40 x 30 มม.</option><option value="50x30">50 x 30 มม.</option><option value="60x40">60 x 40 มม.</option><option value="80x50">80 x 50 มม.</option><option value="custom">กำหนดเอง</option></select></div>
-          <div><label>กว้าง (มม.)</label><input type="number" min="20" max="110" step="1" value="30" data-label-width></div>
-          <div><label>สูง (มม.)</label><input type="number" min="15" max="150" step="1" value="20" data-label-height></div>
-          <div><label>ระยะขอบ (มม.)</label><input type="number" min="0" max="10" step="0.5" value="1" data-label-padding></div>
-          <div><label>ช่องว่าง (มม.)</label><input type="number" min="0" max="10" step="0.5" value="0" data-label-gap></div>
-          <div><label>จำนวนต่อแถว</label><input type="number" min="1" max="5" step="1" value="1" data-label-columns></div>
-        </div>
-        <div class="label-options">
-          <label class="checkline"><input type="checkbox" checked data-label-show-name> แสดงชื่อสินค้า</label>
-          <label class="checkline"><input type="checkbox" checked data-label-show-sku> แสดง SKU</label>
-          <label class="checkline"><input type="checkbox" checked data-label-show-sn> แสดงเลข SN</label>
-          <span class="muted"><strong data-selected-label-count>0</strong> SN ที่เลือก</span>
+          <div class="label-print-action">
+            <span class="tag info"><strong data-selected-label-count>0</strong> SN ที่เลือก</span>
+            <button type="button" class="secondary" data-open-label-settings>ตั้งค่าเครื่องพิมพ์</button>
+            <button type="button" data-print-labels>พิมพ์ฉลาก</button>
+          </div>
         </div>
         <div class="actions label-selection-actions">
           <button type="button" class="secondary" data-select-labels="all">เลือกทั้งหมด</button>
           <button type="button" class="secondary" data-select-labels="available">เลือกเฉพาะพร้อมขาย</button>
           <button type="button" class="secondary" data-select-labels="none">ยกเลิกทั้งหมด</button>
         </div>
+        <div class="modal-backdrop" data-label-settings-modal hidden>
+          <div class="modal-window label-settings-modal" role="dialog" aria-modal="true" aria-labelledby="label-settings-title">
+            <div class="modal-head">
+              <div>
+                <span class="label-eyebrow">PRINTER SETTINGS</span>
+                <h2 id="label-settings-title">ตั้งค่าเครื่องพิมพ์</h2>
+                <p class="muted">ค่าจะถูกบันทึกไว้ในเบราว์เซอร์เครื่องนี้อัตโนมัติ</p>
+              </div>
+              <button type="button" class="secondary" data-close-label-settings>ปิด</button>
+            </div>
+            <div class="label-controls">
+              <div><label>ขนาดกระดาษ</label><select data-label-preset><option value="30x20" selected>30 x 20 มม. · แนวนอน</option><option value="40x30">40 x 30 มม.</option><option value="50x30">50 x 30 มม.</option><option value="60x40">60 x 40 มม.</option><option value="80x50">80 x 50 มม.</option><option value="custom">กำหนดเอง</option></select></div>
+              <div><label>กว้าง (มม.)</label><input type="number" min="20" max="110" step="1" value="30" data-label-width></div>
+              <div><label>สูง (มม.)</label><input type="number" min="15" max="150" step="1" value="20" data-label-height></div>
+              <div><label>ระยะขอบ (มม.)</label><input type="number" min="0" max="10" step="0.5" value="2" data-label-padding></div>
+              <div><label>ช่องว่าง (มม.)</label><input type="number" min="0" max="10" step="0.5" value="0" data-label-gap></div>
+              <div><label>จำนวนต่อแถว</label><input type="number" min="1" max="5" step="1" value="1" data-label-columns></div>
+            </div>
+            <div class="label-options">
+              <label class="checkline"><input type="checkbox" checked data-label-show-name> แสดงชื่อสินค้า</label>
+              <label class="checkline"><input type="checkbox" checked data-label-show-sn> แสดงเลข SN</label>
+              <span class="muted">ใช้ Code 128 แบบกระชับ เหมาะกับฉลากขนาดเล็ก</span>
+            </div>
+            <input type="hidden" value="4barcode" data-label-printer-profile>
+            <div class="printer-profile-card">
+              <div>
+                <strong>4BARCODE 4B-2054A</strong>
+                <span class="muted">ตั้งฉลาก 30 × 20 มม. แนวนอน ระยะขอบ 2 มม. และ 1 ใบต่อแถว</span>
+                <small class="muted">ในหน้าพิมพ์ Chrome ให้เลือก Scale 100%, Margins None และปิด Headers and footers</small>
+              </div>
+              <button type="button" class="secondary" data-apply-printer-profile>ใช้ค่ามาตรฐาน</button>
+            </div>
+            <div class="printer-profile-card">
+              <div>
+                <strong>iMac / macOS</strong>
+                <span class="muted">ตั้งฉลาก 30 × 20 มม. แนวนอน ระยะขอบ 2 มม. และ 1 ใบต่อแถว</span>
+                <small class="muted">ทำครั้งเดียวต่อ iMac แล้วกดพิมพ์จากหน้าเว็บได้ทันที</small>
+              <details class="label-printer-guide">
+                <summary>ดูคู่มือติดตั้งทีละขั้น</summary>
+                <ol>
+                  <li>เปิดเครื่อง 4BARCODE และต่อ USB เข้ากับ iMac</li>
+                  <li>ดาวน์โหลด ZIP แล้วดับเบิลคลิกเพื่อแตกไฟล์</li>
+                  <li>คลิกขวา “TK-30x20-4B-2054A.command” → Open → Open</li>
+                  <li>ใส่รหัสผ่าน iMac และกด Allow หากถามสิทธิ์ Downloads</li>
+                  <li>Chrome Settings → Downloads → ปิด “ถามตำแหน่งบันทึกไฟล์ก่อนดาวน์โหลด”</li>
+                  <li>เลือก SN 1 รายการ แล้วกด “พิมพ์ฉลาก”</li>
+                </ol>
+              </details>
+              </div>
+              <div class="actions">
+                <a class="button secondary" href="/downloads/TK-30x20-4B-2054A-iMac.zip" download>ดาวน์โหลดชุดติดตั้ง + คู่มือ</a>
+                <button type="button" class="secondary" data-apply-imac-printer-profile>ใช้ preset iMac</button>
+              </div>
+            </div>
+            <div class="actions label-settings-footer">
+              <span class="muted" data-label-profile-status aria-live="polite"></span>
+              <button type="button" data-close-label-settings>บันทึกและปิด</button>
+            </div>
+          </div>
+        </div>
       </section>
-      <section class="panel no-print">
-        <h2>ค้นหา SN</h2>
-        <form method="get" action="/products/${p.id}/serials" class="form-grid">
-          <div class="span-2"><label>ค้นหา</label><input name="q" value="${escapeHtml(keyword)}" placeholder="SN, หมายเหตุ, เลขบิล"></div>
-          <div><label>สถานะ</label><select name="status"><option value="">ทั้งหมด</option><option value="available" ${statusFilter === "available" ? "selected" : ""}>พร้อมขาย</option><option value="sold" ${statusFilter === "sold" ? "selected" : ""}>ขายแล้ว</option><option value="reserved" ${statusFilter === "reserved" ? "selected" : ""}>จอง</option><option value="claim" ${statusFilter === "claim" ? "selected" : ""}>เคลม</option><option value="lost" ${statusFilter === "lost" ? "selected" : ""}>ตัดออก</option></select></div>
-          <div><label>&nbsp;</label><button type="submit">กรอง</button></div>
-          <div><label>&nbsp;</label><a class="button secondary" href="/products/${p.id}/serials">ล้างตัวกรอง</a></div>
+      <section class="panel no-print serial-search-panel">
+        <form method="get" action="/products/${p.id}/serials" class="serial-search-toolbar">
+          <div class="serial-search-heading">
+            <h2>ค้นหา SN</h2>
+            <span class="muted">SN · หมายเหตุ · เลขบิล</span>
+          </div>
+          <input name="q" value="${escapeHtml(keyword)}" aria-label="ค้นหา SN หมายเหตุ หรือเลขบิล" placeholder="พิมพ์ SN, หมายเหตุ หรือเลขบิล">
+          <select name="status" aria-label="กรองตามสถานะ"><option value="">ทุกสถานะ</option><option value="available" ${statusFilter === "available" ? "selected" : ""}>พร้อมขาย</option><option value="sold" ${statusFilter === "sold" ? "selected" : ""}>ขายแล้ว</option><option value="reserved" ${statusFilter === "reserved" ? "selected" : ""}>จอง</option><option value="claim" ${statusFilter === "claim" ? "selected" : ""}>เคลม</option><option value="lost" ${statusFilter === "lost" ? "selected" : ""}>ตัดออก</option></select>
+          <button type="submit">ค้นหา</button>
+          <a class="button secondary" href="/products/${p.id}/serials">ล้าง</a>
         </form>
       </section>
       <section class="panel label-print-panel">
@@ -499,15 +583,26 @@ async function productSerialsPage(req, res, session, id) {
           <h2>รายการ SN</h2>
           <span class="muted">แสดงสูงสุด 500 รายการล่าสุด</span>
         </div>
-        <div class="serial-label-grid" data-serial-label-grid>
+        <div class="serial-label-sample no-print">
+          <div>
+            <span class="label-eyebrow">LABEL PREVIEW</span>
+            <strong>ตัวอย่างฉลาก</strong>
+            <small class="muted">แสดงตัวอย่างเพียง 1 ใบ รายการจริงเลือกจากตารางด้านล่าง</small>
+          </div>
+          <div class="serial-label serial-label-example" aria-label="ตัวอย่างฉลาก">
+            <span class="label-product-name">${escapeHtml(p.name)}</span>
+            ${code39Svg("P1234-000001")}
+            <strong class="label-serial-code">P1234-000001</strong>
+          </div>
+        </div>
+        <div class="serial-label-grid serial-label-source" data-serial-label-grid aria-hidden="true">
           ${serials.rows
             .map(
               (s) => `
               <div class="serial-label" data-serial-label="${escapeHtml(s.serial_code)}" data-serial-status="${escapeHtml(s.status)}">
                 <span class="label-product-name">${escapeHtml(p.name)}</span>
-                ${code39Svg(serialBarcodeValue(s.id))}
+                ${code39Svg(s.serial_code)}
                 <strong class="label-serial-code">${escapeHtml(s.serial_code)}</strong>
-                <small class="label-product-sku">${escapeHtml(p.sku)} ${s.status === "sold" && s.order_no ? ` / ${escapeHtml(s.order_no)}` : ""}</small>
               </div>`,
             )
             .join("")}
@@ -710,6 +805,57 @@ async function updatePhoneModel(req, res, id) {
   redirect(res, "/phone-models");
 }
 
+async function deleteProduct(req, res, id) {
+  const data = await body(req);
+  const client = await pool.connect();
+  try {
+    await client.query("begin");
+    const product = await client.query(
+      "select id, sku, stock_reserved from products where id = $1 for update",
+      [id],
+    );
+    if (!product.rows.length) {
+      await client.query("rollback");
+      return redirect(res, "/stock");
+    }
+    const current = product.rows[0];
+    if ((data.confirmation || "").trim().toUpperCase() !== current.sku.toUpperCase()) {
+      await client.query("rollback");
+      return redirect(res, `/products/${id}/edit?delete_error=confirmation`);
+    }
+    if (Number(current.stock_reserved) > 0) {
+      await client.query("rollback");
+      return redirect(res, `/products/${id}/edit?delete_error=reserved`);
+    }
+    const references = await client.query(
+      `select
+         exists(select 1 from order_items where product_id = $1) as has_order_items,
+         exists(select 1 from order_returns where product_id = $1) as has_returns,
+         exists(
+           select 1
+             from order_item_serials ois
+             join product_serials ps on ps.id = ois.product_serial_id
+            where ps.product_id = $1
+         ) as has_assigned_serials`,
+      [id],
+    );
+    const usage = references.rows[0];
+    if (usage.has_order_items || usage.has_returns || usage.has_assigned_serials) {
+      await client.query("rollback");
+      return redirect(res, `/products/${id}/edit?delete_error=history`);
+    }
+    await client.query("delete from stock_movements where product_id = $1", [id]);
+    await client.query("delete from products where id = $1", [id]);
+    await client.query("commit");
+    return redirect(res, `/stock?deleted=${encodeURIComponent(current.sku)}`);
+  } catch (error) {
+    await client.query("rollback");
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 async function deletePhoneModel(res, id) {
   const model = await pool.query("select name from phone_models where id = $1", [id]);
   if (!model.rows.length) {
@@ -725,4 +871,4 @@ async function deletePhoneModel(res, id) {
   redirect(res, "/phone-models");
 }
 
-export { productsPage, phoneModelsPage, createProduct, editProductPage, productSerialsPage, generateProductSerialsFromStock, updateProduct, toggleProduct, createCategory, createPhoneBrand, updatePhoneBrand, deletePhoneBrand, createPhoneModel, updatePhoneModel, deletePhoneModel };
+export { productsPage, phoneModelsPage, createProduct, editProductPage, productSerialsPage, generateProductSerialsFromStock, updateProduct, toggleProduct, deleteProduct, createCategory, createPhoneBrand, updatePhoneBrand, deletePhoneBrand, createPhoneModel, updatePhoneModel, deletePhoneModel };

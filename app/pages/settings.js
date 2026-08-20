@@ -1,72 +1,9 @@
 import * as shared from "../core/shared.js";
-import path from "node:path";
-import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 const { __dirname, port, appName, sessionSecret, databaseUrl, uploadDir, pool, money, packagePresets, weightPresets, remoteAreaPostalCodes, shippingQuoteForPostalCode, deviceGroups, productCategories, sparePartTypes, accessoryTypes, productUnits, groupForDeviceType, appleCatalog, escapeHtml, toNumber, safeFacebookUrl, stripShippingAddressFromNote, code39Patterns, code39Svg, lineDiscountAmount, tlv, crc16Ccitt, promptPayTarget, promptPayPayload, skuSegment, nextProductSku, nextSerialStart, createProductSerials, warrantyDaysFromText, serialStatusLabel, parseCookies, sign, makeSession, readSession, hashPassword, verifyPassword, body, bodyMulti, asArray, formData, saveProductImage, redirect, nav, page, loginPage, initDb, table, statusTag, orderStatusTag, channelLabel, carrierLabel, defaultTrackingMessageTemplate, defaultReceiptMessageTemplate, trackingMessageForOrder, receiptMessageForOrder, trackingNoticeSection, trackingUrl, productForm, savePosCustomer, getSettings, saveSettings, normalizeShippingAddress, formatThaiPhone, parseKexShipment, normalizeKexLocation, shortFacebookUrl, formatKexAddress, escposText, escposLine, kexAddress, kexRecipientName, kexRecipientPhone, kexCodAmount, normalizedHeader, normalizeRecipientMatch, parseKexRecipientInfo, recipientAddressScore, findKexOrderByRecipient, recalculatePendingOrder, nextOrderNo, notFound } = shared;
-const execFileAsync = promisify(execFile);
-const backupRoot = process.env.BACKUP_DIR || "/data/backups";
-
-function backupSlug(value) {
-  return String(value || "version").toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48) || "version";
-}
-
-async function versionBackups() {
-  await mkdir(backupRoot, { recursive: true });
-  const entries = await readdir(backupRoot, { withFileTypes: true });
-  const backups = await Promise.all(entries.filter((entry) => entry.isDirectory()).map(async (entry) => {
-    try {
-      const folder = path.join(backupRoot, entry.name);
-      const metadata = JSON.parse(await readFile(path.join(folder, "metadata.json"), "utf8"));
-      const archive = await stat(path.join(folder, "app.tar.gz"));
-      return { id: entry.name, ...metadata, size: archive.size };
-    } catch (_) {
-      return null;
-    }
-  }));
-  return backups.filter(Boolean).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
-}
-
-async function backupsPage(req, res, session, url) {
-  if (session.role !== "owner") return redirect(res, "/settings");
-  const backups = await versionBackups();
-  const created = url.searchParams.get("created");
-  res.end(page({
-    title: "สำรองเวอร์ชัน",
-    active: "/backups",
-    session,
-    content: `<section class="panel"><span class="tag ok">VERSION BACKUP</span><h2>สำรองเวอร์ชันระบบ</h2><p class="muted">แต่ละ snapshot เก็บซอร์สโค้ดของระบบและค่าตั้งค่าร้านไว้บนเซิร์ฟเวอร์ สำหรับย้อนตรวจหรือกู้คืนเมื่อการแก้ไขครั้งถัดไปมีปัญหา</p>${created ? `<p class="success">บันทึกเวอร์ชัน ${escapeHtml(created)} เรียบร้อยแล้ว</p>` : ""}<form method="post" action="/backups" class="form-grid"><div><label>ชื่อเวอร์ชัน</label><input name="label" required maxlength="48" placeholder="เช่น ก่อนแก้งาน KEX"></div><div class="span-2"><label>รายละเอียด</label><input name="notes" maxlength="180" placeholder="บันทึกสิ่งที่เปลี่ยนในเวอร์ชันนี้"></div><div><button type="submit">บันทึกเวอร์ชันปัจจุบัน</button></div></form></section><section class="panel"><div class="actions" style="justify-content:space-between"><h2>เวอร์ชันที่บันทึกไว้</h2><span class="muted">${backups.length} เวอร์ชัน</span></div>${backups.length ? `<div class="backup-version-list">${backups.map((backup) => `<article class="backup-version-card"><div><strong>${escapeHtml(backup.label || backup.id)}</strong><p>${escapeHtml(backup.notes || "ไม่ได้ระบุรายละเอียด")}</p><small>${new Date(backup.created_at).toLocaleString("th-TH")} · โดย ${escapeHtml(backup.created_by || "ระบบ")}</small></div><div class="backup-version-actions"><span class="tag ok">${(backup.size / 1024).toFixed(1)} KB</span><a class="button secondary" href="/backups/${encodeURIComponent(backup.id)}/download">ดาวน์โหลดไฟล์</a></div></article>`).join("")}</div>` : `<p class="muted">ยังไม่มีเวอร์ชันที่บันทึกไว้</p>`}</section>`,
-  }));
-}
-
-async function createVersionBackup(req, res, session) {
-  if (session.role !== "owner") return redirect(res, "/settings");
-  const data = await body(req);
-  const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
-  const id = `v-${timestamp}-${backupSlug(data.label)}`;
-  const folder = path.join(backupRoot, id);
-  await mkdir(folder, { recursive: true });
-  await execFileAsync("tar", ["-czf", path.join(folder, "app.tar.gz"), "-C", "/app", "app"]);
-  const settings = await pool.query("select key, value from settings order by key");
-  await writeFile(path.join(folder, "metadata.json"), JSON.stringify({ id, label: String(data.label || "").trim(), notes: String(data.notes || "").trim(), created_at: new Date().toISOString(), created_by: session.name, settings: Object.fromEntries(settings.rows.map((row) => [row.key, row.value])) }, null, 2));
-  redirect(res, `/backups?created=${encodeURIComponent(data.label || id)}`);
-}
-
-async function downloadVersionBackup(req, res, session, backupId) {
-  if (session.role !== "owner" || !/^v-[a-zA-Z0-9_-]+$/.test(backupId)) return redirect(res, "/backups");
-  const file = path.join(backupRoot, backupId, "app.tar.gz");
-  try {
-    const archive = await readFile(file);
-    res.writeHead(200, { "Content-Type": "application/gzip", "Content-Disposition": `attachment; filename=\"${backupId}.tar.gz\"`, "Content-Length": archive.length });
-    res.end(archive);
-  } catch (_) {
-    redirect(res, "/backups");
-  }
-}
 
 async function settingsPage(req, res, session) {
   const settings = await getSettings();
-  const shippingRateRows = packagePresets.map(([key, label]) => `<div class="shipping-rate-row"><span>${escapeHtml(label)}</span><label><span class="mobile-rate-label">พื้นที่ปกติ</span><input name="shipping_rate_${key}_standard" type="number" min="0" step="1" value="${escapeHtml(settings[`shipping_rate_${key}_standard`])}" required></label><label><span class="mobile-rate-label">พื้นที่ห่างไกล</span><input name="shipping_rate_${key}_remote" type="number" min="0" step="1" value="${escapeHtml(settings[`shipping_rate_${key}_remote`])}" required></label></div>`).join("");
+  const shippingRateRows = packagePresets.map(([key, label]) => `<div class="shipping-rate-row"><strong class="shipping-rate-package">${escapeHtml(label)}</strong><label><span class="mobile-rate-label">ปกติ</span><input aria-label="${escapeHtml(label)} พื้นที่ปกติ" name="shipping_rate_${key}_standard" type="number" min="0" step="1" value="${escapeHtml(settings[`shipping_rate_${key}_standard`])}" required><em>บาท</em></label><label><span class="mobile-rate-label">ห่างไกล</span><input aria-label="${escapeHtml(label)} พื้นที่ห่างไกล" name="shipping_rate_${key}_remote" type="number" min="0" step="1" value="${escapeHtml(settings[`shipping_rate_${key}_remote`])}" required><em>บาท</em></label></div>`).join("");
   res.end(
     page({
       title: "ตั้งค่า",
@@ -106,11 +43,10 @@ async function settingsPage(req, res, session) {
         <p class="muted">เก็บไว้เป็นข้อมูลผู้ส่งมาตรฐานสำหรับงานจัดส่ง KEX</p>
       </section>
       <section class="panel shipping-rates-panel">
-        <h2>ค่าจัดส่งตามขนาดกล่อง</h2>
-        <p class="muted">ระบบจะเลือกค่าตามขนาดกล่องที่เลือกในออเดอร์ และตรวจพื้นที่ห่างไกลจากรหัสไปรษณีย์อัตโนมัติ</p>
+        <div class="shipping-rates-heading"><div><h2>ค่าจัดส่งตามขนาดกล่อง</h2><p class="muted">เลือกขนาดกล่องในออเดอร์ ระบบจะคิดค่าจัดส่งตามรหัสไปรษณีย์อัตโนมัติ</p></div><span class="tag ok">THB</span></div>
         <form method="post" action="/settings/shop">
-          <div class="shipping-rate-table"><div class="shipping-rate-row shipping-rate-head"><span>ขนาดกล่อง/ซอง</span><span>พื้นที่ปกติ (บาท)</span><span>พื้นที่ห่างไกล (บาท)</span></div>${shippingRateRows}</div>
-          <div class="actions"><button type="submit">บันทึกค่าจัดส่ง</button></div>
+          <div class="shipping-rate-table"><div class="shipping-rate-row shipping-rate-head"><span>ขนาดกล่อง/ซอง</span><span>ปกติ</span><span>ห่างไกล</span></div>${shippingRateRows}</div>
+          <div class="shipping-rate-actions"><span class="muted">แก้เฉพาะราคาที่ต้องการ แล้วกดบันทึก</span><button type="submit">บันทึกค่าจัดส่ง</button></div>
         </form>
       </section>
       <section class="panel">
@@ -248,4 +184,4 @@ async function changePassword(req, res, session) {
   res.end();
 }
 
-export { settingsPage, testResetPage, resetTestOrders, updateShopSettings, changePassword, backupsPage, createVersionBackup, downloadVersionBackup };
+export { settingsPage, testResetPage, resetTestOrders, updateShopSettings, changePassword };

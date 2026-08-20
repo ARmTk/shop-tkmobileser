@@ -27,11 +27,11 @@ test("each selected serial label is embedded into one exact-size PDF page", asyn
   assert.match(script, /const horizontalCalibration = printerProfile === "4barcode" \? 72 : 0/);
   assert.match(script, /const contentCenterX = canvas\.width \/ 2 \+ horizontalCalibration/);
   assert.match(script, /const contentWidth = isImac \? 1180 : 1080/);
-  assert.match(script, /const barcodeWidth = isImac \? 1080 : 1000/);
+  assert.match(script, /const barcodeWidth = isImac \? 1200 : 1000/);
   assert.match(script, /const barcodeHeight = isImac \? \(showName \? 270 : 330\) : 390/);
-  assert.match(script, /const nameOffset = isImac \? \(showName \? 177 : 127\)/);
-  assert.match(script, /const nameCenterY = isImac \? 92 : 64/);
-  assert.match(script, /const serialCenterY = isImac \? 542 : 682/);
+  assert.match(script, /const nameOffset = isImac \? \(showName \? 120 : 70\)/);
+  assert.match(script, /const nameCenterY = isImac \? 70 : 64/);
+  assert.match(script, /const serialCenterY = isImac \? 465 : 682/);
   assert.match(script, /const imacVerticalOffset = isImac \? 53 : 0/);
   assert.match(script, /context\.fillText\(productName, contentCenterX, nameCenterY \+ imacVerticalOffset, contentWidth\)/);
   assert.match(script, /context\.drawImage\(barcode, contentCenterX - barcodeWidth \/ 2, nameOffset \+ imacVerticalOffset, barcodeWidth, barcodeHeight\)/);
@@ -43,27 +43,15 @@ test("each selected serial label is embedded into one exact-size PDF page", asyn
   assert.doesNotMatch(script, /data-serial-label-print-frame/);
 });
 
-test("iMac printing downloads one validated Raw TSPL batch", async () => {
+test("iMac printing bypasses the PDF viewer and prints one exact-size HTML page per label", async () => {
   const script = await readFile(new URL("../app/public/js/common.js", import.meta.url), "utf8");
-  assert.match(script, /async function packImacTsplBitmap\(imageData\)/);
-  assert.match(script, /canvas\.width = 240/);
-  assert.match(script, /canvas\.height = 160/);
-  assert.match(script, /new Uint8Array\(30 \* 160\)/);
-  assert.match(script, /luminance >= 128/);
-  assert.match(script, /SIZE 30 mm,20 mm/);
-  assert.match(script, /GAP 2 mm,0 mm/);
-  assert.match(script, /DENSITY 9/);
-  const sizeLine = script.split("\n").find((line) => line.includes('"SIZE 30 mm'));
-  const slash = String.fromCharCode(92);
-  assert.equal(sizeLine, '    "SIZE 30 mm,20 mm' + slash + 'r' + slash + 'n"');
-  assert.equal(sizeLine.includes(slash + slash + 'r'), false);
-  assert.match(script, /BITMAP 0,0,30,160,0,/);
-  assert.match(script, /PRINT 1,1/);
-  assert.doesNotMatch(script, /ส่งงานพิมพ์ Raw/);
-  assert.match(script, /TK-Labels-\$\{timestamp\}-\$\{count\}\.tspl/);
+  assert.match(script, /async function printImacSerialLabels\(printWindow, labels, \{ width, height, showName, showSn \}\)/);
+  assert.match(script, /@page \{ size: \$\{width\}mm \$\{height\}mm; margin: 0; \}/);
+  assert.match(script, /width: \$\{width\}mm;/);
+  assert.match(script, /height: \$\{height\}mm;/);
+  assert.match(script, /break-after: page;/);
   assert.match(script, /if \(printerProfile === "imac"\) \{/);
   assert.match(script, /await printImacSerialLabels\(printWindow, labels, \{ width, height, showName, showSn \}\)/);
-  assert.doesNotMatch(script, /@page \{ size: \$\{width\}mm \$\{height\}mm/);
 });
 
 test("label settings default to product name and use a fresh storage version", async () => {
@@ -77,11 +65,11 @@ test("label settings default to product name and use a fresh storage version", a
   assert.doesNotMatch(script, /phoneShopLabelSettingsV2/);
 });
 
-test("iMac Raw TSPL printing uses a new browser asset version", async () => {
+test("iMac direct 30x20 HTML printing uses a new browser asset version", async () => {
   const [layout, loader] = await Promise.all([
     readFile(new URL("../app/views/layout.js", import.meta.url), "utf8"),
     readFile(new URL("../app/public/app.js", import.meta.url), "utf8"),
   ]);
-  assert.match(layout, /app\.js\?v=20260805-imac-tspl-raw-v20c/);
-  assert.match(loader, /common\.js\?v=20260805-imac-tspl-raw-v20c/);
+  assert.match(layout, /app\.js\?v=20260805-imac-html-30x20-v19/);
+  assert.match(loader, /common\.js\?v=20260805-imac-html-30x20-v19/);
 });

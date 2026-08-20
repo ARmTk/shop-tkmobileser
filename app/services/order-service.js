@@ -8,21 +8,15 @@ export function lineDiscountAmount(gross, type, value) {
 
 export function shippingQuoteForPostalCode(value, remoteAreaPostalCodes, settings = {}, packagePreset = "") {
   const postalCode = String(value || "").match(/\b\d{5}\b/)?.[0] || "";
-  const senderPostalCode = String(settings.sender_postal_code || "").match(/\b\d{5}\b/)?.[0] || "";
-  // KEX treats the three southern border provinces as remote destinations,
-  // except when the sender and receiver are in the same province.
-  const borderProvincePrefix = new Set(["94", "95", "96"]);
-  const destinationProvince = postalCode.slice(0, 2);
-  const isSameBorderProvince = Boolean(destinationProvince) && destinationProvince === senderPostalCode.slice(0, 2);
-  const isRemote = (remoteAreaPostalCodes.has(postalCode) || borderProvincePrefix.has(destinationProvince)) && !isSameBorderProvince;
+  const isRemote = remoteAreaPostalCodes.has(postalCode);
   const rateKey = `shipping_rate_${packagePreset}_${isRemote ? "remote" : "standard"}`;
+  const configuredRate = Number(settings[rateKey]);
   const fallbackRate = isRemote ? 110 : 50;
-  const configuredRate = Math.max(0, Number(settings[rateKey]));
   return {
     postalCode,
     isRemote,
     zone: isRemote ? "remote" : "standard",
-    fee: postalCode && packagePreset ? (Number.isFinite(configuredRate) ? configuredRate : fallbackRate) : 0,
+    fee: postalCode && packagePreset ? (Number.isFinite(configuredRate) && configuredRate >= 0 ? configuredRate : fallbackRate) : 0,
     label: isRemote ? "พื้นที่ห่างไกล" : "พื้นที่ปกติ",
   };
 }

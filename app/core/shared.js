@@ -1,5 +1,5 @@
 // Shared infrastructure, database access, and reusable helpers.
-﻿import http from "node:http";
+import http from "node:http";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -7,10 +7,21 @@ import { fileURLToPath } from "node:url";
 import { Pool } from "pg";
 import QRCode from "qrcode";
 import ExcelJS from "exceljs";
+import bwipjs from "bwip-js";
 import {
   lineDiscountAmount as calculateLineDiscount,
   shippingQuoteForPostalCode as calculateShippingQuote,
 } from "../services/order-service.js";
+import {
+  buildEscPosPayload,
+  formatEscPosLine,
+  sanitizeEscPosText,
+} from "../services/escpos-service.js";
+import {
+  parseMultipartBuffer,
+  parseUrlEncodedBuffer,
+  readRequestBuffer,
+} from "./request-body.js";
 
 export const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const port = Number(process.env.PORT || 3000);
@@ -20,6 +31,9 @@ export const databaseUrl =
   process.env.DATABASE_URL ||
   "postgresql://phone_shop:change-this-long-password@localhost:5432/phone_shop";
 export const uploadDir = process.env.UPLOAD_DIR || path.join(__dirname, "public", "uploads");
+export const formBodyLimit = Number(process.env.FORM_BODY_LIMIT || 1024 * 1024);
+export const multipartBodyLimit = Number(process.env.MULTIPART_BODY_LIMIT || 10 * 1024 * 1024);
+export const escposThaiCodePage = process.env.ESCPOS_THAI_CODE_PAGE || 20;
 
 export const pool = new Pool({
   connectionString: databaseUrl,
@@ -54,7 +68,7 @@ export const remoteAreaPostalCodes = new Set([
   "20120", "23170", "50240", "50250", "50260", "50270", "50310", "50350", "51160", "52160", "52180", "55220",
   "57170", "57180", "57260", "57310", "57430", "57800", "58110", "58120", "58130", "58140", "58150",
   "63170", "67260", "71180", "71240", "81140", "81150", "82160", "84280", "84360", "84510", "94120", "94230",
-  "94000", "95000", "95110", "95130", "95150", "95160", "95170", "96000", "96110", "96120", "96130", "96140", "96150", "96160", "96190", "96210", "96220",
+  "95110", "95130", "95150", "95160", "95170", "96110", "96120", "96130", "96140", "96150", "96160", "96190", "96210", "96220",
 ]);
 
 export function shippingQuoteForPostalCode(value, settings = {}, packagePreset = "") {
@@ -66,7 +80,6 @@ export const deviceGroups = [
   "\u0e41\u0e17\u0e47\u0e1a\u0e40\u0e25\u0e47\u0e15",
   "\u0e19\u0e32\u0e2c\u0e34\u0e01\u0e32",
   "\u0e42\u0e19\u0e49\u0e15\u0e1a\u0e38\u0e4a\u0e01",
-  "\u0e2b\u0e39\u0e1f\u0e31\u0e07",
   "\u0e2d\u0e37\u0e48\u0e19\u0e46",
 ];
 
@@ -92,7 +105,6 @@ export function groupForDeviceType(deviceType) {
   if (deviceType === "Apple Watch") return deviceGroups[2];
   if (deviceType === "iPad") return deviceGroups[1];
   if (deviceType === "MacBook") return deviceGroups[3];
-  if (deviceType === "AirPods") return deviceGroups[4];
   return deviceGroups[0];
 }
 
@@ -229,11 +241,6 @@ export const appleCatalog = [
   ["MacBook", "MacBook Pro 14-inch M5 (2025)"],
   ["MacBook", "MacBook Pro 14-inch M5 Pro/M5 Max (2026)"],
   ["MacBook", "MacBook Pro 16-inch M5 Pro/M5 Max (2026)"],
-  ["AirPods", "AirPods 3"],
-  ["AirPods", "AirPods 4"],
-  ["AirPods", "AirPods Pro 1"],
-  ["AirPods", "AirPods Pro 2"],
-  ["AirPods", "AirPods Pro 3"],
 ];
 
 export function escapeHtml(value) {
@@ -283,23 +290,20 @@ export const code39Patterns = {
 };
 
 export function code39Svg(value) {
-  const clean = String(value || "").toUpperCase().replace(/[^0-9A-Z. $/+%-]/g, "-");
-  const encoded = `*${clean}*`;
-  const narrow = 2;
-  const wide = 5;
-  const gap = 2;
-  let x = 0;
-  const bars = [];
-  for (const character of encoded) {
-    const pattern = code39Patterns[character] || code39Patterns["-"];
-    for (let index = 0; index < pattern.length; index += 1) {
-      const width = pattern[index] === "w" ? wide : narrow;
-      if (index % 2 === 0) bars.push(`<rect x="${x}" y="0" width="${width}" height="42"/>`);
-      x += width;
-    }
-    x += gap;
-  }
-  return `<svg class="serial-barcode" viewBox="0 0 ${x} 42" preserveAspectRatio="none" role="img" aria-label="บาร์โค้ด ${escapeHtml(clean)}"><g fill="#000">${bars.join("")}</g></svg>`;
+  const clean = String(value || "").toUpperCase().replace(/[^\x20-\x7E]/g, "-");
+  const svg = bwipjs.toSVG({
+    bcid: "code128",
+    text: clean,
+    scale: 1,
+    height: 10,
+    includetext: false,
+    paddingwidth: 0,
+    paddingheight: 0,
+  });
+  return svg.replace(
+    "<svg ",
+    `<svg class="serial-barcode" data-barcode-format="code128" preserveAspectRatio="none" role="img" aria-label="บาร์โค้ด ${escapeHtml(clean)}" `,
+  );
 }
 
 export function lineDiscountAmount(gross, type, value) {
@@ -404,27 +408,32 @@ export async function nextProductSku({ categoryName, brand, model, partType }) {
   return `${prefix}-${Date.now().toString(36).toUpperCase()}`;
 }
 
-export async function nextSerialStart(client, sku) {
+export function shortSerialCode(productId, sequence) {
+  const safeProductId = Math.max(1, Math.trunc(Number(productId || 0)));
+  const safeSequence = Math.max(1, Math.trunc(Number(sequence || 0)));
+  return `P${safeProductId}-${String(safeSequence).padStart(6, "0")}`;
+}
+
+export async function nextSerialStart(client, productId) {
   const result = await client.query(
     `select serial_code
      from product_serials
-     where serial_code like $1
-     order by serial_code desc
-     limit 1`,
-    [`${sku}-%`],
+     where product_id = $1`,
+    [productId],
   );
-  const last = result.rows[0]?.serial_code || "";
-  const match = last.match(/-(\d+)$/);
-  return match ? Number(match[1]) + 1 : 1;
+  return result.rows.reduce((maximum, row) => {
+    const match = String(row.serial_code || "").match(/(\d+)$/);
+    return match ? Math.max(maximum, Number(match[1])) : maximum;
+  }, 0) + 1;
 }
 
 export async function createProductSerials(client, { productId, sku, quantity, note }) {
   const count = Math.max(0, Math.trunc(Number(quantity || 0)));
   if (!count) return [];
-  const start = await nextSerialStart(client, sku);
+  const start = await nextSerialStart(client, productId);
   const serials = [];
   for (let index = 0; index < count; index += 1) {
-    const serialCode = `${sku}-${String(start + index).padStart(6, "0")}`;
+    const serialCode = shortSerialCode(productId, start + index);
     await client.query(
       `insert into product_serials (product_id, serial_code, status, note)
        values ($1,$2,'available',$3)
@@ -505,33 +514,17 @@ export function hashPassword(password, salt = crypto.randomBytes(16).toString("h
 
 export function verifyPassword(password, stored) {
   const [salt, hash] = String(stored || "").split(":");
-  if (!salt || !hash) return false;
+  if (!salt || !/^[a-f0-9]{64}$/i.test(hash)) return false;
   const candidate = hashPassword(password, salt).split(":")[1];
-  return crypto.timingSafeEqual(Buffer.from(hash), Buffer.from(candidate));
+  return crypto.timingSafeEqual(Buffer.from(hash, "hex"), Buffer.from(candidate, "hex"));
 }
 
 export async function body(req) {
-  const chunks = [];
-  for await (const chunk of req) chunks.push(chunk);
-  const raw = Buffer.concat(chunks).toString("utf8");
-  const params = new URLSearchParams(raw);
-  return Object.fromEntries(params.entries());
+  return parseUrlEncodedBuffer(await readRequestBuffer(req, formBodyLimit));
 }
 
 export async function bodyMulti(req) {
-  const chunks = [];
-  for await (const chunk of req) chunks.push(chunk);
-  const raw = Buffer.concat(chunks).toString("utf8");
-  const params = new URLSearchParams(raw);
-  const result = {};
-  for (const [key, value] of params.entries()) {
-    if (Object.hasOwn(result, key)) {
-      result[key] = Array.isArray(result[key]) ? [...result[key], value] : [result[key], value];
-    } else {
-      result[key] = value;
-    }
-  }
-  return result;
+  return parseUrlEncodedBuffer(await readRequestBuffer(req, formBodyLimit), { multiple: true });
 }
 
 export function asArray(value) {
@@ -541,42 +534,8 @@ export function asArray(value) {
 
 export async function formData(req) {
   const contentType = req.headers["content-type"] || "";
-  if (!contentType.startsWith("multipart/form-data")) return body(req);
-
-  const boundaryMatch = contentType.match(/boundary=(?:"([^"]+)"|([^;]+))/);
-  if (!boundaryMatch) return {};
-  const boundary = `--${boundaryMatch[1] || boundaryMatch[2]}`;
-  const chunks = [];
-  for await (const chunk of req) chunks.push(chunk);
-  const buffer = Buffer.concat(chunks);
-  const bodyText = buffer.toString("latin1");
-  const result = {};
-  const files = {};
-
-  for (const rawPart of bodyText.split(boundary)) {
-    if (!rawPart || rawPart === "--\r\n" || rawPart === "--") continue;
-    const part = rawPart.replace(/^\r\n/, "").replace(/\r\n--$/, "");
-    const headerEnd = part.indexOf("\r\n\r\n");
-    if (headerEnd < 0) continue;
-    const headerText = part.slice(0, headerEnd);
-    const contentText = part.slice(headerEnd + 4).replace(/\r\n$/, "");
-    const name = headerText.match(/name="([^"]+)"/)?.[1];
-    if (!name) continue;
-    const filename = headerText.match(/filename="([^"]*)"/)?.[1];
-    if (filename) {
-      const contentTypeMatch = headerText.match(/content-type:\s*([^\r\n]+)/i);
-      files[name] = {
-        filename,
-        contentType: contentTypeMatch?.[1] || "application/octet-stream",
-        buffer: Buffer.from(contentText, "latin1"),
-      };
-    } else {
-      result[name] = Buffer.from(contentText, "latin1").toString("utf8");
-    }
-  }
-
-  result.files = files;
-  return result;
+  if (!/^multipart\/form-data(?:;|$)/i.test(contentType)) return body(req);
+  return parseMultipartBuffer(await readRequestBuffer(req, multipartBodyLimit), contentType);
 }
 
 export async function saveProductImage(file) {
@@ -860,6 +819,17 @@ export async function initDb() {
       unique (order_id, serial_code)
     );
 
+    create table if not exists order_returns (
+      id serial primary key,
+      order_id integer not null references orders(id) on delete cascade,
+      product_id integer not null references products(id),
+      product_serial_id integer references product_serials(id),
+      action text not null,
+      note text,
+      created_by integer references users(id),
+      created_at timestamptz not null default now()
+    );
+
     create table if not exists payments (
       id serial primary key,
       order_id integer references orders(id),
@@ -919,48 +889,11 @@ export async function initDb() {
       [appleBrand.rows[0].id, deviceGroup, deviceType, modelName],
     );
   }
-  for (const type of ["iPhone", "Apple Watch", "iPad", "MacBook", "AirPods"]) {
+  for (const type of ["iPhone", "Apple Watch", "iPad", "MacBook"]) {
     await pool.query("update phone_models set device_group = $1 where device_type = $2", [
       groupForDeviceType(type),
       type,
     ]);
-  }
-
-  // AirPods batteries are independently replaceable repair parts.  Keep left
-  // and right as separate products so stock, serials, and repair invoices can
-  // never be mixed up.  Quantities and prices stay at zero until the shop adds
-  // the actual stock lot.
-  const batteryCategory = await pool.query("select id from categories where name = 'อะไหล่'");
-  const airPodsBatteryProducts = [
-    ["BAT-AP3-L", "แบตเตอรี่ AirPods 3 — Left (L)", "AirPods 3"],
-    ["BAT-AP3-R", "แบตเตอรี่ AirPods 3 — Right (R)", "AirPods 3"],
-    ["BAT-AP4-L", "แบตเตอรี่ AirPods 4 — Left (L)", "AirPods 4"],
-    ["BAT-AP4-R", "แบตเตอรี่ AirPods 4 — Right (R)", "AirPods 4"],
-    ["BAT-APP1-L", "แบตเตอรี่ AirPods Pro 1 — Left (L)", "AirPods Pro 1"],
-    ["BAT-APP1-R", "แบตเตอรี่ AirPods Pro 1 — Right (R)", "AirPods Pro 1"],
-    ["BAT-APP2-L", "แบตเตอรี่ AirPods Pro 2 — Left (L)", "AirPods Pro 2"],
-    ["BAT-APP2-R", "แบตเตอรี่ AirPods Pro 2 — Right (R)", "AirPods Pro 2"],
-    ["BAT-APP3-L", "แบตเตอรี่ AirPods Pro 3 — Left (L)", "AirPods Pro 3"],
-    ["BAT-APP3-R", "แบตเตอรี่ AirPods Pro 3 — Right (R)", "AirPods Pro 3"],
-  ];
-  if (batteryCategory.rows[0]) {
-    for (const [sku, name, model] of airPodsBatteryProducts) {
-      await pool.query(
-        `insert into products
-          (sku, name, category_id, brand, model, part_type, unit, stock_on_hand, low_stock_threshold, track_serial)
-         values ($1,$2,$3,'Apple',$4,'แบตเตอรี่','ก้อน',0,1,true)
-         on conflict (sku) do update set
-           name = excluded.name,
-           category_id = excluded.category_id,
-           brand = excluded.brand,
-           model = excluded.model,
-           part_type = excluded.part_type,
-           unit = excluded.unit,
-           track_serial = true,
-           updated_at = now()`,
-        [sku, name, batteryCategory.rows[0].id, model],
-      );
-    }
   }
 }
 
@@ -986,14 +919,24 @@ export function statusTag(status, paymentStatus) {
     waiting_pack: "รอแพ็ค",
     packing: "กำลังแพ็ค",
     ready_to_ship: "พร้อมจัดส่ง",
-    kex_processing: "รอนำเข้าระบบ KEX - เรียกรถเข้ารับ",
+    kex_processing: "กำลังจัด · รอนำเข้า KEX",
     shipped: "จัดส่งแล้ว",
     delivered: "ส่งสำเร็จ",
     preparing: "เตรียมสินค้า",
     completed: "สำเร็จ",
     cancelled: "ยกเลิก",
   }[status] || status;
-  const cls = status === "kex_processing" || status === "cancelled" ? "warn" : paymentStatus === "paid" ? "ok" : "";
+  const cls = {
+    pending_payment: "pending",
+    waiting_pack: "waiting",
+    packing: "packing",
+    ready_to_ship: "ready",
+    kex_processing: "processing",
+    shipped: "shipped",
+    delivered: "delivered",
+    completed: "completed",
+    cancelled: "cancelled",
+  }[status] || (paymentStatus === "paid" ? "ok" : "");
   return `<span class="tag ${cls}">${escapeHtml(label)}</span>`;
 }
 
@@ -1056,9 +999,10 @@ export function receiptMessageForOrder(order, settings, template = defaultReceip
 export function trackingNoticeSection(order, facebookChatUrl, messageTemplate) {
   const message = trackingMessageForOrder(order, messageTemplate);
   const encodedMessage = encodeURIComponent(message);
-  const needsNotice = order.status === "shipped" && order.tracking_no && order.tracking_sent_no !== order.tracking_no;
+  const needsNotice = ["shipped", "delivered"].includes(order.status) && order.tracking_no;
+  const alreadySent = order.tracking_sent_no === order.tracking_no;
   if (needsNotice) {
-    return `<section class="panel invoice-resend-alert tracking-notice-top"><div><span class="tag warn">รอส่งเลขพัสดุ</span><h2>${escapeHtml(carrierLabel(order.shipping_provider))} · ${escapeHtml(order.tracking_no)}</h2></div><div class="actions">${facebookChatUrl ? `<button type="button" data-facebook-tracking-draft data-chat-url="${escapeHtml(facebookChatUrl)}" data-message-encoded data-message="${escapeHtml(encodedMessage)}">เปิด Messenger และวางข้อความ</button>` : `<button type="button" class="secondary" data-copy-message="${escapeHtml(message)}">คัดลอกข้อความจัดส่ง</button>`}<form method="post" action="/orders/${encodeURIComponent(order.order_no)}/tracking-sent" onsubmit="return confirm('ยืนยันว่าได้ส่งเลขพัสดุให้ลูกค้าแล้ว?');"><button type="submit">ส่งและบันทึก</button></form></div>${facebookChatUrl ? `<p class="muted" data-facebook-tracking-status>1) เปิด Messenger และกดส่งข้อความ  2) กลับมากด “ส่งและบันทึก”</p>` : ""}</section>`;
+    return `<section class="panel invoice-resend-alert tracking-notice-top"><div><span class="tag ${alreadySent ? "ok" : "warn"}">${alreadySent ? "แจ้งเลขแล้ว · ส่งซ้ำได้" : "รอส่งเลขพัสดุ"}</span><h2>${escapeHtml(carrierLabel(order.shipping_provider))} · ${escapeHtml(order.tracking_no)}</h2></div><div class="actions">${facebookChatUrl ? `<button type="button" data-facebook-tracking-draft data-chat-url="${escapeHtml(facebookChatUrl)}" data-message-encoded data-message="${escapeHtml(encodedMessage)}">ส่งเลขพัสดุทาง Messenger</button>` : `<button type="button" class="secondary" data-copy-message="${escapeHtml(message)}">คัดลอกข้อความจัดส่ง</button>`}<form method="post" action="/orders/${encodeURIComponent(order.order_no)}/tracking-sent" onsubmit="return confirm('ยืนยันว่าได้ส่งเลขพัสดุให้ลูกค้าแล้ว?');"><button type="submit">${alreadySent ? "ส่งซ้ำและบันทึก" : "ส่งและบันทึก"}</button></form></div>${facebookChatUrl ? `<p class="muted" data-facebook-tracking-status>1) เปิด Messenger และกดส่งข้อความ  2) กลับมากดปุ่มบันทึก</p>` : ""}</section>`;
   }
   return order.tracking_sent_at && order.tracking_sent_no === order.tracking_no
     ? `<section class="panel invoice-sent-ok"><span class="tag ok">แจ้งเลขพัสดุแล้ว</span> ${escapeHtml(order.tracking_sent_no)} · ${new Date(order.tracking_sent_at).toLocaleString("th-TH")}</section>`
@@ -1351,16 +1295,15 @@ export function formatKexAddress(value) {
 
 
 export function escposText(value) {
-  return String(value || "")
-    .normalize("NFKD")
-    .replace(/[^\x20-\x7E\n\r]/g, "?");
+  return sanitizeEscPosText(value);
 }
 
 export function escposLine(left, right = "", width = 42) {
-  const cleanLeft = escposText(left).slice(0, width);
-  const cleanRight = escposText(right).slice(0, width);
-  const spaces = Math.max(1, width - cleanLeft.length - cleanRight.length);
-  return `${cleanLeft}${" ".repeat(spaces)}${cleanRight}\n`;
+  return formatEscPosLine(left, right, width);
+}
+
+export function escposPayload(text) {
+  return buildEscPosPayload(text, { codePage: escposThaiCodePage });
 }
 
 
